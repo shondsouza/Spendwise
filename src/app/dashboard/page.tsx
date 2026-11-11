@@ -8,7 +8,7 @@ import { RecentTransactions } from "@/components/dashboard/recent-transactions";
 import ChartsClient from "@/components/dashboard/charts-client";
 import { AddExpenseDialog } from "@/components/expenses/add-expense-dialog";
 import { AddIncomeDialog } from "@/components/income/add-income-dialog";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowDownLeft, Plus } from "lucide-react";
 import { DashboardChat } from "@/components/dashboard/dashboard-chat";
 import { canUseChatbot } from "@/lib/constants/chatbot";
 import { GuestDashboard } from "@/components/dashboard/guest-dashboard";
@@ -200,7 +200,7 @@ export default async function DashboardPage() {
             <AddIncomeDialog
               trigger={
                 <button type="button" className="desktop-secondary-action">
-                  <ArrowUpRight className="h-4 w-4" />
+                  <ArrowDownLeft className="h-4 w-4" />
                   Add income
                 </button>
               }
@@ -231,7 +231,7 @@ export default async function DashboardPage() {
               <p>Analytics</p>
               <h2>Spending insights</h2>
             </div>
-            <span>This month</span>
+            <span>{format(today, "MMMM yyyy")}</span>
           </div>
           <ChartsClient dailyData={dailyData} categoryData={categoryData} />
         </section>

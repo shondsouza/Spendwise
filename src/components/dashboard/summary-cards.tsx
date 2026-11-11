@@ -1,7 +1,18 @@
-import React from "react";
-import { AmountDisplay } from "@/components/shared/amount-display";
+"use client";
+
+import React, { useSyncExternalStore } from "react";
+import Link from "next/link";
+import {
+  ArrowDownLeft,
+  CalendarDays,
+  ChevronRight,
+  Receipt,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
 import { formatCurrency } from "@/lib/utils/currency";
-import { TrendingDown, TrendingUp, Wallet, Target } from "lucide-react";
+import { DEFAULT_PREFERENCES, getPreferences, subscribePreferences } from "@/lib/preferences";
+import { cn } from "@/lib/utils/cn";
 
 interface SummaryCardsProps {
   totalSpentToday: number;
@@ -12,178 +23,145 @@ interface SummaryCardsProps {
   categoryData: { name: string; value: number }[];
 }
 
-const summaryItems = [
-  {
-    label: "Today",
-    detail: "Spent so far",
-    icon: Wallet,
-    variant: "danger" as const,
-    accentColor: "var(--apple-red)",
-    gradient: "var(--gradient-red)",
-    bg: "rgba(255,59,48,0.06)",
-    iconBg: "rgba(255,59,48,0.12)",
-  },
-  {
-    label: "This Month",
-    detail: "Total expenses",
-    icon: TrendingDown,
-    variant: "danger" as const,
-    accentColor: "var(--apple-orange)",
-    gradient: "var(--gradient-orange)",
-    bg: "rgba(255,149,0,0.06)",
-    iconBg: "rgba(255,149,0,0.12)",
-  },
-  {
-    label: "Income",
-    detail: "Month to date",
-    icon: TrendingUp,
-    variant: "success" as const,
-    accentColor: "var(--apple-green)",
-    gradient: "var(--gradient-green)",
-    bg: "rgba(52,199,89,0.06)",
-    iconBg: "rgba(52,199,89,0.12)",
-  },
-  {
-    label: "Balance",
-    detail: "Income minus spend",
-    icon: Target,
-    variant: "default" as const,
-    accentColor: "var(--apple-blue)",
-    gradient: "var(--gradient-blue)",
-    bg: "rgba(0,122,255,0.06)",
-    iconBg: "rgba(0,122,255,0.12)",
-  },
-];
-
 export function SummaryCards({
   totalSpentToday,
   totalSpentMonth,
   totalIncome,
   netBalance,
   monthOverMonthChange,
-  categoryData,
 }: SummaryCardsProps) {
-  const amounts = [totalSpentToday, totalSpentMonth, totalIncome, netBalance];
-  const variants = summaryItems.map((item, index) => {
-    if (index === 3 && netBalance < 0) return "danger" as const;
-    return item.variant;
-  });
-  const changeIsDown = monthOverMonthChange > 0;
+  // Re-render when currency / hide-amount preferences change
+  useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
+
+  const hasActivity = totalIncome > 0 || totalSpentMonth > 0;
+  const overspent = netBalance < 0;
+  const savingsRate = totalIncome > 0 ? Math.round((netBalance / totalIncome) * 100) : null;
+  const spentShare =
+    totalIncome > 0 ? Math.min(100, (totalSpentMonth / totalIncome) * 100) : totalSpentMonth > 0 ? 100 : 0;
+
+  let balanceInsight = "Add your income and expenses to see how your month is going.";
+  if (hasActivity) {
+    if (overspent) balanceInsight = `You've spent ${formatCurrency(Math.abs(netBalance))} more than you earned.`;
+    else if (savingsRate !== null) balanceInsight = `You've kept ${savingsRate}% of your income so far.`;
+    else balanceInsight = "Add your income to see how much you're keeping.";
+  }
+
   const changeAbs = Math.abs(monthOverMonthChange);
-  const todayInsight = totalSpentToday > 0 ? "Tracking today’s flow" : "No spend logged yet — add one to start";
-  const monthInsight = changeAbs > 0
-    ? `${changeAbs.toFixed(1)}% ${changeIsDown ? "better" : "higher"} than last month`
-    : "Your monthly trend is just getting started";
-  const incomeInsight = totalIncome > 0 ? "Income is keeping pace" : "Add income to build a fuller picture";
-  const balanceInsight = netBalance >= 0 ? "You’re still in the green" : "A small reset could help";
-  const totalCategory = categoryData.reduce((sum, item) => sum + item.value, 0);
-  const topCategories = [...categoryData].sort((a, b) => b.value - a.value).slice(0, 2);
-  const accentClasses = [
-    "bg-[rgba(59,130,246,0.9)]",
-    "bg-[rgba(248,113,113,0.9)]",
+  const spendingDown = monthOverMonthChange > 0;
+
+  const stats = [
+    {
+      label: "Spent today",
+      value: totalSpentToday,
+      icon: Receipt,
+      tint: "#ff9500",
+      href: "/dashboard/expenses",
+      note: totalSpentToday > 0 ? "Logged so far today" : "Nothing logged today",
+    },
+    {
+      label: "Spent this month",
+      value: totalSpentMonth,
+      icon: CalendarDays,
+      tint: "#ff3b30",
+      href: "/dashboard/analytics",
+      note:
+        changeAbs > 0
+          ? `${changeAbs.toFixed(1)}% ${spendingDown ? "less" : "more"} than last month`
+          : "Nothing to compare yet",
+      badge:
+        changeAbs > 0
+          ? { up: !spendingDown, text: `${changeAbs.toFixed(0)}%` }
+          : undefined,
+    },
+    {
+      label: "Income this month",
+      value: totalIncome,
+      icon: ArrowDownLeft,
+      tint: "#34c759",
+      href: "/dashboard/income",
+      note: totalIncome > 0 ? "Earned so far this month" : "No income added yet",
+    },
   ];
-  const insights = [todayInsight, monthInsight, incomeInsight, balanceInsight];
 
   return (
-    <section>
-      <h2 className="mb-3 text-[13px] font-semibold uppercase tracking-[0.15em] text-[var(--text-tertiary)]">
-        Overview
-      </h2>
+    <section aria-label="Monthly overview" className="grid gap-4 md:grid-cols-3 xl:grid-cols-[1.5fr_1fr_1fr_1fr]">
+      {/* Hero balance card */}
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-[24px] p-6 text-white shadow-[0_16px_40px_rgba(0,90,200,0.22)] md:col-span-3 xl:col-span-1",
+          overspent
+            ? "bg-gradient-to-br from-[#ff6b5a] via-[#ff3b30] to-[#c81e5a]"
+            : "bg-gradient-to-br from-[#0a84ff] via-[#0066e0] to-[#4b3fd1]"
+        )}
+      >
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/10" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-20 right-16 h-40 w-40 rounded-full bg-white/[0.07]" />
 
-      <div className="space-y-4 md:hidden">
-        <div className="apple-card border border-[var(--separator)] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[15px] font-semibold text-[var(--text-primary)]">Spend overview</p>
-              <p className="text-[12px] text-[var(--text-secondary)]">Top categories this month</p>
-            </div>
-            <span className="rounded-full bg-[rgba(59,130,246,0.12)] px-3 py-1 text-[12px] font-semibold text-[var(--apple-blue)]">
-              {topCategories.length} top
+        <div className="relative flex items-center justify-between">
+          <p className="text-[13px] font-medium text-white/80">Balance this month</p>
+          {savingsRate !== null && !overspent && (
+            <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold">
+              {savingsRate}% saved
             </span>
+          )}
+        </div>
+        <p className="relative mt-2 text-[34px] font-bold leading-none tracking-[-1px] tabular-nums">
+          {formatCurrency(netBalance)}
+        </p>
+        <p className="relative mt-2.5 text-[13px] text-white/85">{balanceInsight}</p>
+
+        <div className="relative mt-5">
+          <div className="h-2 overflow-hidden rounded-full bg-white/20" aria-hidden>
+            <div
+              className="h-full rounded-full bg-white transition-[width] duration-700"
+              style={{ width: `${spentShare}%` }}
+            />
           </div>
-          <div className="mt-5 space-y-4">
-            {topCategories.length > 0 ? (
-              topCategories.map((item, index) => {
-                const width = totalCategory ? Math.min(100, (item.value / totalCategory) * 100) : 0;
-                return (
-                  <div key={item.name} className="space-y-2">
-                    <div className="flex items-center justify-between text-[13px] font-semibold text-[var(--text-primary)]">
-                      <span>{item.name}</span>
-                      <span>{formatCurrency(item.value)}</span>
-                    </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-[rgba(15,23,42,0.06)]">
-                      <div
-                        className={`h-full rounded-full ${accentClasses[index % accentClasses.length]}`}
-                        style={{ width: `${width}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
+          <div className="mt-2 flex justify-between text-[12px] text-white/80">
+            <span>Spent {formatCurrency(totalSpentMonth)}</span>
+            <span>Earned {formatCurrency(totalIncome)}</span>
+          </div>
+        </div>
+      </div>
+
+      {stats.map(({ label, value, icon: Icon, tint, href, note, badge }) => (
+        <Link
+          key={label}
+          href={href}
+          className="group flex flex-col rounded-[24px] border border-[var(--separator)] bg-[var(--bg-secondary)] p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_rgba(0,0,0,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(0,0,0,0.08)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[rgba(0,122,255,0.2)]"
+        >
+          <div className="flex items-center justify-between">
+            <span
+              className="flex h-10 w-10 items-center justify-center rounded-xl"
+              style={{ background: `${tint}1a`, color: tint }}
+            >
+              <Icon className="h-5 w-5" strokeWidth={2.2} />
+            </span>
+            {badge ? (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-bold",
+                  badge.up
+                    ? "bg-[rgba(255,59,48,0.10)] text-[var(--apple-red)]"
+                    : "bg-[rgba(52,199,89,0.12)] text-[#1f9d47]"
+                )}
+              >
+                {badge.up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                {badge.text}
+              </span>
             ) : (
-              <p className="text-[13px] text-[var(--text-secondary)]">No spending categories to show yet.</p>
+              <ChevronRight className="h-4 w-4 text-[var(--text-tertiary)] transition-transform group-hover:translate-x-0.5" />
             )}
           </div>
-        </div>
-
-        <div className="grid gap-3">
-          {summaryItems.slice(0, 2).map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <div key={item.label} className="apple-card border border-[var(--separator)] bg-white p-4 shadow-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-3xl" style={{ background: item.iconBg }}>
-                    <Icon className="h-5 w-5" style={{ color: item.accentColor }} strokeWidth={2} />
-                  </div>
-                  <span className="text-[13px] font-semibold text-[var(--text-secondary)]">{item.detail}</span>
-                </div>
-                <div className="mt-4">
-                  <p className="text-[12px] font-semibold uppercase tracking-[0.5px] text-[var(--text-tertiary)]">{item.label}</p>
-                  <p className="mt-2 text-[24px] font-extrabold text-[var(--text-primary)] tabular-nums">
-                    <AmountDisplay amount={amounts[index]} variant={variants[index]} />
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="hidden md:grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {summaryItems.map((item, index) => {
-          const Icon = item.icon;
-          return (
-            <div key={item.label} className="apple-card border border-[var(--separator)] bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl" style={{ background: item.iconBg }}>
-                  <Icon className="h-5 w-5" style={{ color: item.accentColor }} strokeWidth={2} />
-                </div>
-                {index === 1 && changeAbs > 0 && (
-                  <span
-                    className={`inline-flex items-center rounded-full px-2 py-1 text-[11px] font-bold ${
-                      changeIsDown
-                        ? "bg-[rgba(52,199,89,0.12)] text-[var(--apple-green)]"
-                        : "bg-[rgba(255,59,48,0.10)] text-[var(--apple-red)]"
-                    }`}
-                  >
-                    {changeIsDown ? "Down" : "Up"} {changeAbs.toFixed(1)}%
-                  </span>
-                )}
-              </div>
-              <div className="mt-4">
-                <p className="text-[12px] font-semibold uppercase tracking-[0.5px] text-[var(--text-tertiary)]">{item.label}</p>
-                <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{item.detail}</p>
-                <div className="mt-3 text-[26px] font-extrabold tabular-nums text-[var(--text-primary)]">
-                  <AmountDisplay amount={amounts[index]} variant={variants[index]} />
-                </div>
-                <p className="mt-2 text-[12px] font-medium leading-5 text-[var(--text-secondary)]">
-                  {insights[index]}
-                </p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+          <div className="mt-5">
+            <p className="text-[13px] font-medium text-[var(--text-secondary)]">{label}</p>
+            <p className="mt-1 text-[24px] font-bold tracking-[-0.6px] tabular-nums text-[var(--text-primary)]">
+              {formatCurrency(value)}
+            </p>
+            <p className="mt-1.5 text-[12px] text-[var(--text-tertiary)]">{note}</p>
+          </div>
+        </Link>
+      ))}
     </section>
   );
 }

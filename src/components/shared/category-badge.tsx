@@ -54,15 +54,12 @@ export function CategoryBadge({ category, type = "expense", showIcon = true }: C
 
   const label = "label" in categoryData ? categoryData.label : categoryData.name;
   const emoji = "emoji" in categoryData ? categoryData.emoji : "📁";
-  const bgColor = "color" in categoryData ? `${categoryData.color}20` : undefined;
 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-2 rounded-lg px-2.5 py-1 text-[13px] font-medium text-[var(--text-primary)]",
-        bgColor ? "" : "bg-[rgba(120,120,128,0.10)]"
+        "inline-flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]"
       )}
-      style={bgColor ? { backgroundColor: bgColor } : undefined}
     >
       {showIcon && <span className="text-base leading-none">{emoji}</span>}
       {label}

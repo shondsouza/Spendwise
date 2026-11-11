@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Inbox } from "lucide-react";
+import { ArrowDownLeft, ArrowRight, Inbox, Plus } from "lucide-react";
 import { AddExpenseDialog } from "@/components/expenses/add-expense-dialog";
 import { AddIncomeDialog } from "@/components/income/add-income-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +17,7 @@ import {
 import { AmountDisplay } from "@/components/shared/amount-display";
 import { CategoryBadge } from "@/components/shared/category-badge";
 import { formatDateShort } from "@/lib/utils/date";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/constants/config";
+import { getCategoryMeta } from "@/lib/utils/category-meta";
 import { cn } from "@/lib/utils/cn";
 
 interface Transaction {
@@ -41,17 +41,8 @@ const filters: { value: FilterType; label: string }[] = [
   { value: "income", label: "Income" },
 ];
 
-function getCategoryEmoji(category: string, type: "expense" | "income"): string {
-  const list = type === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
-  const found = list.find((item) => item.value === category || item.label === category);
-  return found?.emoji || (type === "expense" ? "💳" : "💰");
-}
-
-function getCategoryColor(category: string, type: "expense" | "income"): string {
-  const list = type === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
-  const found = list.find((item) => item.value === category || item.label === category);
-  return found?.color || (type === "expense" ? "#ff3b30" : "#34c759");
-}
+const getCategoryEmoji = (category: string, type: "expense" | "income") =>
+  getCategoryMeta(category, type).emoji;
 
 export function RecentTransactions({ transactions }: RecentTransactionsProps) {
   const [filter, setFilter] = useState<FilterType>("all");
@@ -125,8 +116,22 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
               Add your first expense or income to get started and bring your dashboard to life.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <AddExpenseDialog />
-              <AddIncomeDialog />
+              <AddExpenseDialog
+                trigger={
+                  <button type="button" className="desktop-primary-action">
+                    <Plus className="h-4 w-4" />
+                    Add expense
+                  </button>
+                }
+              />
+              <AddIncomeDialog
+                trigger={
+                  <button type="button" className="desktop-secondary-action">
+                    <ArrowDownLeft className="h-4 w-4" />
+                    Add income
+                  </button>
+                }
+              />
             </div>
           </div>
         ) : filtered.length === 0 ? (
@@ -147,7 +152,6 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
             <div className="md:hidden divide-y divide-[var(--separator)]">
               {shown.map((transaction) => {
                 const emoji = getCategoryEmoji(transaction.category, transaction.type);
-                const color = getCategoryColor(transaction.category, transaction.type);
                 const isIncome = transaction.type === "income";
 
                 return (
@@ -158,7 +162,7 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
                         background: isIncome ? "var(--apple-green)" : "var(--apple-red)",
                       }}
                     />
-                    <div className="tx-card-icon ml-2" style={{ background: `${color}18` }}>
+                    <div className="tx-card-icon ml-2">
                       <span>{emoji}</span>
                     </div>
                     <div className="tx-card-body">
@@ -211,8 +215,7 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
                 <TableBody>
                   {shown.map((transaction, index) => {
                     const emoji = getCategoryEmoji(transaction.category, transaction.type);
-                    const color = getCategoryColor(transaction.category, transaction.type);
-
+    
                     return (
                       <TableRow
                         key={transaction.id}
@@ -223,8 +226,7 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
                         <TableCell className="pl-5">
                           <div className="flex items-center gap-3">
                             <div
-                              className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl text-[15px]"
-                              style={{ background: `${color}18` }}
+                              className="flex h-8 w-8 flex-shrink-0 items-center justify-center text-[18px]"
                             >
                               {emoji}
                             </div>

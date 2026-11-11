@@ -4,6 +4,7 @@ import React from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/utils/currency";
+import { getCategoryMeta } from "@/lib/utils/category-meta";
 
 interface CategoryBreakdownChartProps {
   data: Array<{
@@ -26,7 +27,9 @@ const COLORS = [
 ];
 
 export function CategoryBreakdownChart({ data }: CategoryBreakdownChartProps) {
-  const sortedData = [...data].sort((a, b) => b.value - a.value);
+  const sortedData = [...data]
+    .map((item) => ({ ...item, name: getCategoryMeta(item.name, "expense").label }))
+    .sort((a, b) => b.value - a.value);
   const hasData = sortedData.length > 0 && sortedData.some((item) => item.value > 0);
   const chartData = hasData ? sortedData : [{ name: "No data", value: 1 }];
   const tooltipStyle = {

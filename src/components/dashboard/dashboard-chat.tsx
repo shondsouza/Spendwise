@@ -27,7 +27,8 @@ export function DashboardChat({ guestData }: { guestData?: GuestChatData }) {
     {
       id: 0,
       role: "assistant",
-      content: "Hi! Ask me about your expenses, income, or balance.",
+      content:
+        "Hey there 👋 Great to see you!\n\nI'm your SpendWise assistant, here to help you make sense of your money. So tell me, what are you working towards right now? A trip, an emergency fund, paying off a loan, or just spending a little smarter each month?",
     },
   ]);
 
@@ -74,11 +75,11 @@ export function DashboardChat({ guestData }: { guestData?: GuestChatData }) {
   if (!mounted) return null;
 
   return createPortal(
-    <div className="fixed bottom-10 right-10 z-40">
+    <div className="fixed bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+16px)] right-4 z-40 md:bottom-8 md:right-8">
       {open && (
         <section
           aria-label="SpendWise AI"
-          className="mb-3 flex h-[min(650px,calc(100vh-120px))] w-[min(460px,calc(100vw-32px))] flex-col overflow-hidden rounded-3xl border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[0_20px_60px_rgba(0,0,0,0.2)] backdrop-blur-2xl"
+          className="mb-3 flex h-[min(650px,calc(100dvh-180px))] md:h-[min(650px,calc(100vh-120px))] w-[min(460px,calc(100vw-32px))] flex-col overflow-hidden rounded-3xl border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[0_20px_60px_rgba(0,0,0,0.2)] backdrop-blur-2xl"
         >
           <header className="flex items-center justify-between border-b border-[var(--separator)] px-5 py-4">
             <div className="flex items-center gap-3">
@@ -163,7 +164,7 @@ export function DashboardChat({ guestData }: { guestData?: GuestChatData }) {
         aria-label={open ? "Close SpendWise assistant" : "Open SpendWise assistant"}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className="ml-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--apple-blue)] text-white shadow-[0_8px_24px_rgba(0,122,255,0.35)] transition-all hover:scale-105 active:scale-95"
+        className="ml-auto flex h-12 w-12 items-center md:h-14 md:w-14 justify-center rounded-full bg-[var(--apple-blue)] text-white shadow-[0_8px_24px_rgba(0,122,255,0.35)] transition-all hover:scale-105 active:scale-95"
       >
         {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}
       </button>
