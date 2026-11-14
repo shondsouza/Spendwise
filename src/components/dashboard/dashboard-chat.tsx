@@ -1,45 +1,145 @@
 "use client";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
+import { FormEvent, Fragment, KeyboardEvent, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { MessageCircle, Send, Sparkles, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowUp, Check, Copy, MessageCircle, RotateCcw, Sparkles, X } from "lucide-react";
 import { answerDashboardQuestion } from "@/app/actions/chat.actions";
+import { cn } from "@/lib/utils/cn";
 
 interface ChatMessage {
   id: number;
   role: "assistant" | "user";
   content: string;
+  time: Date;
+  isError?: boolean;
 }
 
-const suggestions = ["Total expenses this month", "How much did I spend today?", "What is my balance?"];
+const GREETING =
+  "Hey there 👋 I'm your SpendWise assistant.\n\nAsk me about your spending, income or balance, and I'll work it out from your data.";
+
+const suggestions = [
+  "Total expenses this month",
+  "How much did I spend today?",
+  "What is my balance?",
+  "My biggest expense category",
+];
+
+const newGreeting = (): ChatMessage => ({ id: 0, role: "assistant", content: GREETING, time: new Date() });
+
+/** **bold** and `- ` / `• ` bullet lists: enough for the assistant's replies, with no HTML injection. */
+function renderInline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+      <strong key={index} className="font-semibold">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <Fragment key={index}>{part}</Fragment>
+    )
+  );
+}
+
+function MessageText({ content }: { content: string }) {
+  return (
+    <div className="space-y-1.5">
+      {content.split("\n").map((line, index) => {
+        const bullet = line.match(/^\s*[-•*]\s+(.*)$/);
+        if (bullet) {
+          return (
+            <div key={index} className="flex gap-2 pl-1">
+              <span aria-hidden className="mt-[0.55em] h-1 w-1 shrink-0 rounded-full bg-current opacity-60" />
+              <span>{renderInline(bullet[1])}</span>
+            </div>
+          );
+        }
+        return line.trim() ? <p key={index}>{renderInline(line)}</p> : <div key={index} className="h-1" />;
+      })}
+    </div>
+  );
+}
+
+function formatTime(date: Date) {
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function TypingIndicator() {
+  return (
+    <div className="flex items-start gap-2" role="status" aria-label="SpendWise AI is typing">
+      <Avatar />
+      <div className="lg-btn-glass flex items-center gap-1 rounded-[20px] rounded-bl-md px-4 py-3.5">
+        {[0, 1, 2].map((dot) => (
+          <span
+            key={dot}
+            className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--text-secondary)]"
+            style={{ animationDelay: `${dot * 140}ms`, animationDuration: "1s" }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Avatar() {
+  return (
+    <span
+      aria-hidden
+      className="lg-btn-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white"
+    >
+      <Sparkles className="h-3.5 w-3.5" />
+    </span>
+  );
+}
 
 export function DashboardChat() {
+  const reduceMotion = useReducedMotion();
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
+  const [copiedId, setCopiedId] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 0,
-      role: "assistant",
-      content:
-        "Hey there 👋 Great to see you!\n\nI'm your SpendWise assistant, here to help you make sense of your money. So tell me, what are you working towards right now? A trip, an emergency fund, paying off a loan, or just spending a little smarter each month?",
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [newGreeting()]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const lastQuestion = useRef("");
 
+  useEffect(() => setMounted(true), []);
+
+  // Keep the newest message in view
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
+  }, [messages, isPending, open, reduceMotion]);
+
+  // Focus the box on open; Escape closes
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 200);
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  // Grow the box with its text, up to a few lines
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [input, open]);
 
   const submitQuestion = (question: string) => {
     const trimmed = question.trim();
     if (!trimmed || isPending) return;
+    lastQuestion.current = trimmed;
 
     setInput("");
-    setMessages((current) => [
-      ...current,
-      { id: Date.now(), role: "user", content: trimmed },
-    ]);
+    setMessages((current) => [...current, { id: Date.now(), role: "user", content: trimmed, time: new Date() }]);
 
     startTransition(async () => {
       let result;
@@ -57,6 +157,8 @@ export function DashboardChat() {
           id: Date.now() + 1,
           role: "assistant",
           content: result.data || result.error || "I couldn't answer that right now.",
+          time: new Date(),
+          isError: !result.data,
         },
       ]);
     });
@@ -67,101 +169,223 @@ export function DashboardChat() {
     submitQuestion(input);
   };
 
+  // Enter sends, Shift+Enter adds a new line
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submitQuestion(input);
+    }
+  };
+
+  const copyMessage = async (message: ChatMessage) => {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopiedId(message.id);
+      window.setTimeout(() => setCopiedId((id) => (id === message.id ? null : id)), 1500);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
+
+  const clearChat = () => {
+    setMessages([newGreeting()]);
+    setInput("");
+    inputRef.current?.focus();
+  };
+
   if (!mounted) return null;
+
+  const onlyGreeting = messages.length === 1;
+  const lastMessage = messages[messages.length - 1];
+  const canRetry = !isPending && lastMessage?.isError && lastQuestion.current;
 
   return createPortal(
     <div className="fixed bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+16px)] right-4 z-40 md:bottom-8 md:right-8">
-      {open && (
-        <section
-          aria-label="SpendWise AI"
-          className="mb-3 flex h-[min(650px,calc(100dvh-180px))] md:h-[min(650px,calc(100vh-120px))] w-[min(460px,calc(100vw-32px))] flex-col overflow-hidden rounded-3xl border border-[var(--glass-border)] bg-[var(--glass-bg)] shadow-[0_20px_60px_rgba(0,0,0,0.2)] backdrop-blur-2xl"
-        >
-          <header className="flex items-center justify-between border-b border-[var(--separator)] px-5 py-4">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--gradient-blue)] text-white">
-                <Sparkles className="h-5 w-5 text-black dark:text-white" />
-              </span>
-              <div>
-                <h2 className="text-[16px] font-bold">SpendWise AI</h2>
-                <p className="text-[12px] text-[var(--text-secondary)]">Your numbers, on demand</p>
+      <AnimatePresence>
+        {open && (
+          <motion.section
+            key="panel"
+            aria-label="SpendWise AI"
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ type: "spring", damping: 28, stiffness: 340 }}
+            style={{ transformOrigin: "bottom right" }}
+            className="dialog mb-3 flex h-[min(640px,calc(100dvh-180px))] w-[min(430px,calc(100vw-32px))] flex-col overflow-hidden !rounded-[28px] !p-0 md:h-[min(640px,calc(100vh-120px))]"
+          >
+            {/* Header */}
+            <header className="flex items-center justify-between gap-3 border-b border-[var(--separator)] px-5 py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="lg-btn-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white">
+                  <Sparkles className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[16px] font-semibold tracking-[-0.2px]">SpendWise AI</h2>
+                  <p className="flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+                    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--apple-green)]" />
+                    {isPending ? "Checking your data…" : "Your numbers, on demand"}
+                  </p>
+                </div>
               </div>
-            </div>
-            <button
-              type="button"
-              aria-label="Close assistant"
-              onClick={() => setOpen(false)}
-              className="rounded-full p-2 text-[var(--text-secondary)] transition-colors hover:bg-black/5 dark:hover:bg-white/10"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </header>
-
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
-            {messages.map((message) => (
-              <div
-                key={message.id}
-                className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
-              >
-                <p
-                  className={`max-w-[96%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
-                    message.role === "user"
-                      ? "rounded-br-md bg-[var(--apple-blue)] text-white"
-                      : "rounded-bl-md bg-[rgba(120,120,128,0.12)] text-[var(--text-primary)]"
-                  }`}
-                >
-                  {message.content}
-                </p>
-              </div>
-            ))}
-            {isPending && (
-              <p className="w-fit rounded-2xl rounded-bl-md bg-[rgba(120,120,128,0.12)] px-3.5 py-2.5 text-[13px] text-[var(--text-secondary)]">
-                Checking your data…
-              </p>
-            )}
-          </div>
-
-          <div className="border-t border-[var(--separator)] p-3">
-            <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
-              {suggestions.map((suggestion) => (
+              <div className="flex items-center gap-1">
+                {!onlyGreeting && (
+                  <button
+                    type="button"
+                    aria-label="Start a new chat"
+                    title="New chat"
+                    onClick={clearChat}
+                    className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[rgba(120,120,128,0.14)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)]"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                  </button>
+                )}
                 <button
-                  key={suggestion}
                   type="button"
-                  onClick={() => submitQuestion(suggestion)}
-                  className="shrink-0 rounded-full border border-[var(--border)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--apple-blue)] hover:text-[var(--apple-blue)]"
+                  aria-label="Close assistant"
+                  onClick={() => setOpen(false)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[rgba(120,120,128,0.14)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)]"
                 >
-                  {suggestion}
+                  <X className="h-5 w-5" />
                 </button>
-              ))}
+              </div>
+            </header>
+
+            {/* Messages */}
+            <div
+              ref={scrollRef}
+              role="log"
+              aria-live="polite"
+              aria-label="Conversation"
+              className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-5"
+            >
+              {messages.map((message) => {
+                const isUser = message.role === "user";
+                return (
+                  <motion.div
+                    key={message.id}
+                    initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
+                    className={cn("group flex items-start gap-2", isUser && "justify-end")}
+                  >
+                    {!isUser && <Avatar />}
+                    <div className={cn("flex max-w-[82%] flex-col", isUser ? "items-end" : "items-start")}>
+                      <div
+                        className={cn(
+                          "break-words px-4 py-2.5 text-[14px] leading-relaxed",
+                          isUser
+                            ? "lg-btn-primary rounded-[20px] rounded-br-md text-white"
+                            : message.isError
+                              ? "rounded-[20px] rounded-bl-md border border-[rgba(255,59,48,0.3)] bg-[rgba(255,59,48,0.1)] text-[var(--text-primary)]"
+                              : "lg-btn-glass rounded-[20px] rounded-bl-md text-[var(--text-primary)]"
+                        )}
+                      >
+                        <MessageText content={message.content} />
+                      </div>
+                      <div className="mt-1 flex items-center gap-2 px-1 text-[11px] text-[var(--text-tertiary)]">
+                        <time dateTime={message.time.toISOString()}>{formatTime(message.time)}</time>
+                        {!isUser && message.id !== 0 && !message.isError && (
+                          <button
+                            type="button"
+                            onClick={() => copyMessage(message)}
+                            aria-label="Copy reply"
+                            className="inline-flex items-center gap-1 rounded-md opacity-0 transition-opacity hover:text-[var(--text-primary)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)] group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                          >
+                            {copiedId === message.id ? (
+                              <>
+                                <Check className="h-3 w-3" /> Copied
+                              </>
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </motion.div>
+                );
+              })}
+
+              {isPending && <TypingIndicator />}
+
+              {canRetry && (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => submitQuestion(lastQuestion.current)}
+                    className="lg-btn-glass inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium text-[var(--apple-blue)] transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)]"
+                  >
+                    <RotateCcw className="h-3 w-3" /> Try again
+                  </button>
+                </div>
+              )}
             </div>
-            <form onSubmit={handleSubmit} className="flex items-center gap-2">
-              <input
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                placeholder="Ask about your finances…"
-                aria-label="Ask about your finances"
-                className="min-w-0 flex-1 lg-field rounded-xl px-3 py-2.5 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] focus:border-[var(--apple-blue)]"
-              />
-              <button
-                type="submit"
-                aria-label="Send question"
-                disabled={!input.trim() || isPending}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--apple-blue)] text-white transition-all hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Send className="h-4 w-4" />
-              </button>
-            </form>
-          </div>
-        </section>
-      )}
+
+            {/* Composer */}
+            <div className="border-t border-[var(--separator)] px-4 pb-4 pt-3">
+              {onlyGreeting && (
+                <div className="mb-3 flex flex-wrap gap-2" aria-label="Suggested questions">
+                  {suggestions.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => submitQuestion(suggestion)}
+                      className="lg-btn-glass rounded-full px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-primary)] transition-all hover:text-[var(--apple-blue)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)] disabled:opacity-50"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form onSubmit={handleSubmit} className="lg-field flex items-end gap-2 rounded-[22px] py-1.5 pl-4 pr-1.5 focus-within:border-[var(--apple-blue)] focus-within:ring-4 focus-within:ring-[rgba(0,122,255,0.15)]">
+                <textarea
+                  ref={inputRef}
+                  value={input}
+                  onChange={(event) => setInput(event.target.value)}
+                  onKeyDown={handleKeyDown}
+                  rows={1}
+                  maxLength={500}
+                  placeholder="Ask about your finances…"
+                  aria-label="Ask about your finances"
+                  className="max-h-28 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[14px] leading-snug text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
+                />
+                <button
+                  type="submit"
+                  aria-label="Send question"
+                  disabled={!input.trim() || isPending}
+                  className="lg-btn-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition-all hover:brightness-110 active:scale-90 disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.5} />
+                </button>
+              </form>
+              <p className="mt-2 text-center text-[11px] text-[var(--text-tertiary)]">
+                Answers come from your SpendWise data. Enter to send, Shift+Enter for a new line.
+              </p>
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
 
       <button
         type="button"
         aria-label={open ? "Close SpendWise assistant" : "Open SpendWise assistant"}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className="ml-auto flex h-12 w-12 items-center md:h-14 md:w-14 justify-center rounded-full bg-[var(--apple-blue)] text-white shadow-[0_8px_24px_rgba(0,122,255,0.35)] transition-all hover:scale-105 active:scale-95"
+        className="lg-btn-primary relative ml-auto flex h-12 w-12 items-center justify-center rounded-full text-white transition-all hover:scale-105 active:scale-95 md:h-14 md:w-14"
       >
-        {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={open ? "close" : "open"}
+            initial={reduceMotion ? false : { opacity: 0, rotate: -45, scale: 0.6 }}
+            animate={{ opacity: 1, rotate: 0, scale: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, rotate: 45, scale: 0.6 }}
+            transition={{ duration: 0.18 }}
+            className="flex"
+          >
+            {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}
+          </motion.span>
+        </AnimatePresence>
       </button>
     </div>,
     document.body
