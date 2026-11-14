@@ -74,7 +74,7 @@ export function AmortizationTable({ loan, payments = [], className }: Amortizati
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-xl border border-[var(--separator)]">
+      <div className="lg-field overflow-x-auto rounded-xl">
         <table className="w-full text-[12px]">
           <thead>
             <tr className="border-b border-[var(--separator)] bg-[rgba(120,120,128,0.06)]">

@@ -174,7 +174,7 @@ export default function LoanPage() {
 
           <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
             <div className="mb-5">
-              <TabsList className="grid h-11 w-full grid-cols-4 rounded-2xl bg-[rgba(120,120,128,0.08)] p-1 sm:max-w-xl">
+              <TabsList className="grid h-11 w-full grid-cols-4 rounded-2xl lg-field p-1 sm:max-w-xl">
                 <TabsTrigger value="loans" className="min-w-0 rounded-xl px-1.5 text-[11px] font-semibold data-[state=active]:shadow-sm sm:px-3 sm:text-[12px]">
                   <Landmark className="h-3.5 w-3.5 sm:mr-1.5" /> <span className="hidden sm:inline">My Loans</span><span className="sm:hidden">Loans</span>
                 </TabsTrigger>

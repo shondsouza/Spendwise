@@ -139,7 +139,7 @@ export function DashboardChat() {
                 onChange={(event) => setInput(event.target.value)}
                 placeholder="Ask about your finances…"
                 aria-label="Ask about your finances"
-                className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] px-3 py-2.5 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] focus:border-[var(--apple-blue)]"
+                className="min-w-0 flex-1 lg-field rounded-xl px-3 py-2.5 text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] focus:border-[var(--apple-blue)]"
               />
               <button
                 type="submit"

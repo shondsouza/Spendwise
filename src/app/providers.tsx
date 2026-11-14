@@ -27,7 +27,15 @@ export function Providers({ children }: ProvidersProps) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       {children}
-      <Toaster position="top-right" />
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          classNames: {
+            toast: "glass-menu !rounded-[18px] !text-[var(--text-primary)]",
+            description: "!text-[var(--text-secondary)]",
+          },
+        }}
+      />
     </ThemeProvider>
   );
 }

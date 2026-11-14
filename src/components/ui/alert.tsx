@@ -3,18 +3,18 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils/cn";
 
 const alertVariants = cva(
-  "relative w-full rounded-lg border px-4 py-3 text-sm [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-current",
+  "glass-surface relative w-full rounded-[18px] border px-4 py-3 text-sm [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-current",
   {
     variants: {
       variant: {
         default:
-          "border-zinc-200 bg-white text-zinc-950 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50",
+          "text-[var(--text-primary)]",
         destructive:
-          "border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-50 [&>svg]:text-rose-600 dark:[&>svg]:text-rose-400",
+          "!border-[rgba(255,59,48,0.3)] !bg-[linear-gradient(135deg,rgba(255,59,48,0.14),rgba(255,59,48,0.05))] text-[var(--text-primary)] [&>svg]:text-[var(--apple-red)]",
         success:
-          "border-green-200 bg-green-50 text-green-900 dark:border-green-900 dark:bg-green-950 dark:text-green-50 [&>svg]:text-green-600 dark:[&>svg]:text-green-400",
+          "!border-[rgba(52,199,89,0.3)] !bg-[linear-gradient(135deg,rgba(52,199,89,0.14),rgba(52,199,89,0.05))] text-[var(--text-primary)] [&>svg]:text-[var(--apple-green)]",
         warning:
-          "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-50 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400",
+          "!border-[rgba(255,149,0,0.3)] !bg-[linear-gradient(135deg,rgba(255,149,0,0.14),rgba(255,149,0,0.05))] text-[var(--text-primary)] [&>svg]:text-[var(--apple-orange)]",
       },
     },
     defaultVariants: {

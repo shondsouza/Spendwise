@@ -1,5 +1,6 @@
 'use client';
 
+import { glassTooltipStyle } from "@/lib/utils/glass-tooltip";
 import React, { useState, useTransition, useEffect } from 'react';
 import {
   LineChart,
@@ -455,11 +456,7 @@ export function LoanSimulator({ loans }: LoanSimulatorProps) {
                       />
                       <Tooltip
                         formatter={(v: number) => formatCurrency(v)}
-                        contentStyle={{
-                          background: 'var(--glass-bg)',
-                          border: '1px solid var(--glass-border)',
-                          borderRadius: '12px',
-                        }}
+                        contentStyle={glassTooltipStyle}
                       />
                       <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
                       <Line

@@ -109,7 +109,7 @@ function DesktopDashboardSkeleton() {
         {[0, 1, 2].map((card) => (
           <div
             key={card}
-            className="flex flex-col rounded-[24px] border border-[var(--separator)] bg-[var(--bg-secondary)] p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_rgba(0,0,0,0.04)]"
+            className="glass-surface flex flex-col rounded-[24px] p-5"
           >
             <div className="flex items-center justify-between">
               <Bar className="h-10 w-10 !rounded-xl" />

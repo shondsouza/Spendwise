@@ -1,5 +1,6 @@
 "use client";
 
+import { glassTooltipStyle } from "@/lib/utils/glass-tooltip";
 import React from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,18 +33,7 @@ export function CategoryBreakdownChart({ data }: CategoryBreakdownChartProps) {
     .sort((a, b) => b.value - a.value);
   const hasData = sortedData.length > 0 && sortedData.some((item) => item.value > 0);
   const chartData = hasData ? sortedData : [{ name: "No data", value: 1 }];
-  const tooltipStyle = {
-    background: "var(--glass-bg)",
-    backdropFilter: "blur(24px) saturate(180%)",
-    border: "1px solid var(--glass-border)",
-    borderRadius: "16px",
-    boxShadow: "0 8px 32px rgba(0, 0, 0, 0.1)",
-    color: "var(--text-primary)",
-    fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-    fontSize: "13px",
-    fontWeight: "600",
-    padding: "10px 14px",
-  };
+  const tooltipStyle = glassTooltipStyle;
 
   const total = sortedData.reduce((sum, item) => sum + item.value, 0);
   const topCategory = sortedData[0];

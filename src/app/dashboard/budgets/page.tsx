@@ -256,7 +256,7 @@ export default function BudgetsPage() {
 
                   <label
                     htmlFor={`repeat-${budget.id}`}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--separator)] bg-[rgba(120,120,128,0.05)] px-3 py-2.5"
+                    className="flex cursor-pointer items-center gap-2.5 lg-field rounded-xl px-3 py-2.5"
                   >
                     <Checkbox
                       id={`repeat-${budget.id}`}

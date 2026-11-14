@@ -1,5 +1,6 @@
 "use client";
 
+import { glassTooltipStyle } from "@/lib/utils/glass-tooltip";
 import React from "react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,18 +17,7 @@ interface SpendingChartProps {
 export function SpendingChart({ data }: SpendingChartProps) {
   const total = data.reduce((sum, item) => sum + item.amount, 0);
   const hasData = total > 0;
-  const tooltipStyle = {
-    background: "var(--glass-bg)",
-    backdropFilter: "blur(24px) saturate(180%)",
-    border: "1px solid var(--glass-border)",
-    borderRadius: "16px",
-    boxShadow: "0 8px 32px rgba(0, 0, 0, 0.1)",
-    color: "var(--text-primary)",
-    fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-    fontSize: "13px",
-    fontWeight: "600",
-    padding: "10px 14px",
-  };
+  const tooltipStyle = glassTooltipStyle;
 
   return (
     <Card className="col-span-1 self-start lg:col-span-2">

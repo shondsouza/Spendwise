@@ -1,5 +1,6 @@
 "use client";
 
+import { glassTooltipStyle } from "@/lib/utils/glass-tooltip";
 import React from "react";
 import {
   BarChart,
@@ -23,15 +24,7 @@ interface AnalyticsLineChartProps {
   monthlyTrend: MonthlyTrendItem[];
 }
 
-const tooltipStyle = {
-  background: "var(--glass-bg)",
-  backdropFilter: "blur(20px) saturate(180%)",
-  border: "1px solid var(--glass-border)",
-  borderRadius: "20px",
-  boxShadow: "0 8px 24px rgba(0, 0, 0, 0.08)",
-  color: "var(--text-primary)",
-  fontFamily: "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-};
+const tooltipStyle = glassTooltipStyle;
 
 export function AnalyticsBarChart({ monthlyTrend }: AnalyticsLineChartProps) {
   return (

@@ -106,7 +106,7 @@ export function SpendwiseTour({ onClose }: { onClose: () => void }) {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: "spring", damping: 28, stiffness: 320 }}
         onClick={(event) => event.stopPropagation()}
-        className="relative w-full max-w-[440px] overflow-hidden rounded-t-[28px] border border-[var(--separator)] bg-[var(--bg-secondary)] shadow-[0_24px_80px_rgba(0,0,0,0.35)] sm:rounded-[28px]"
+        className="relative w-full max-w-[440px] overflow-hidden dialog rounded-t-[28px] !p-0 sm:rounded-[28px]"
       >
         {/* Hero image — all images are rendered so switching steps never flashes */}
         <div className="relative h-48 overflow-hidden bg-[rgba(120,120,128,0.12)] sm:h-56">

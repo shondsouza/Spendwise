@@ -532,7 +532,7 @@ export default function CategoryDetailPage() {
                           value={limitValue}
                           onChange={(e) => setLimitValue(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && handleSaveLimit()}
-                          className="w-full rounded-xl border border-[var(--separator)] bg-[rgba(120,120,128,0.08)] px-3 py-2 pl-7 text-[15px] text-[var(--text-primary)] outline-none focus:border-[var(--apple-blue)] focus:ring-2 focus:ring-[rgba(0,122,255,0.15)]"
+                          className="w-full lg-field rounded-xl px-3 py-2 pl-7 text-[15px] text-[var(--text-primary)] outline-none focus:border-[var(--apple-blue)] focus:ring-2 focus:ring-[rgba(0,122,255,0.15)]"
                           autoFocus
                         />
                       </div>

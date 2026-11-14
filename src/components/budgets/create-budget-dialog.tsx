@@ -172,7 +172,7 @@ export function CreateBudgetDialog({ onSuccess }: CreateBudgetDialogProps) {
 
           <label
             htmlFor="repeats-monthly"
-            className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[var(--separator)] bg-[rgba(120,120,128,0.06)] p-3.5"
+            className="flex cursor-pointer items-start gap-3 lg-field rounded-2xl p-3.5"
           >
             <Checkbox
               id="repeats-monthly"

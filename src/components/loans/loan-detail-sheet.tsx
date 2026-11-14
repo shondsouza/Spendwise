@@ -59,7 +59,7 @@ export function LoanDetailSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] p-0 shadow-2xl backdrop-blur-2xl">
+      <DialogContent className="max-h-[90vh] w-full max-w-3xl overflow-y-auto dialog !p-0">
         {/* Header */}
         <DialogHeader className="border-b border-[var(--separator)] px-6 pb-4 pt-6">
           <div className="flex items-center gap-3">
@@ -154,7 +154,7 @@ export function LoanDetailSheet({
 
         {/* Tabs: Schedule / Payments */}
         <Tabs defaultValue="schedule" className="px-6 pb-6">
-          <TabsList className="mb-4 h-9 w-full rounded-xl bg-[rgba(120,120,128,0.10)]">
+          <TabsList className="mb-4 h-9 w-full lg-field rounded-xl">
             <TabsTrigger value="schedule" className="flex-1 rounded-lg text-[12px] font-semibold">
               Amortization Schedule
             </TabsTrigger>

@@ -86,7 +86,7 @@ export function PWAInstallBanner() {
       role="status"
       aria-live="polite"
     >
-      <div className="mx-auto flex max-w-2xl items-center gap-3 rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] p-3 shadow-lg backdrop-blur-2xl md:items-start md:p-4">
+      <div className="mx-auto flex max-w-2xl items-center gap-3 glass-menu rounded-[22px] p-3 md:items-start md:p-4">
         <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--apple-blue)] text-white shadow-sm">
           {isDesktop ? <Monitor className="h-5 w-5" /> : <Download className="h-5 w-5" />}
         </div>

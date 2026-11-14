@@ -57,7 +57,7 @@ export default function GuidePage() {
           return (
             <article
               key={step.title}
-              className="apple-card flex gap-4 border border-[var(--separator)] p-5"
+              className="apple-card flex gap-4 p-5"
             >
               <div className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-[rgba(120,120,128,0.1)] text-[var(--apple-blue)]">
                 <Icon className="h-5 w-5" />
@@ -78,7 +78,7 @@ export default function GuidePage() {
         })}
       </section>
 
-      <section className="apple-card border border-[var(--separator)] p-5 sm:p-7">
+      <section className="apple-card p-5 sm:p-7">
         <div className="flex items-start gap-3">
           <Lightbulb className="mt-0.5 h-5 w-5 flex-none text-[var(--apple-orange)]" />
           <div>

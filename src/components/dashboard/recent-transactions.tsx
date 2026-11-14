@@ -82,7 +82,7 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
                     className={cn(
                       "rounded-full px-3 py-1.5 text-[12px] font-semibold transition-all duration-200",
                       filter === item.value
-                        ? "bg-[var(--bg-secondary)] text-[var(--text-primary)] shadow-sm"
+                        ? "lg-pill-active text-[var(--text-primary)]"
                         : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     )}
                   >

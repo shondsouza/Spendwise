@@ -115,7 +115,7 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
 
   return (
     <>
-      <div className="dashboard-app-shell flex h-screen min-h-dvh bg-[var(--bg-primary)]">
+      <div className="dashboard-app-shell flex h-screen min-h-dvh">
       {showTour && <SpendwiseTour onClose={() => setShowTour(false)} />}
       <Sidebar
         currentPath={pathname}
@@ -134,14 +134,8 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
             style={{ animation: "fadeIn 0.2s ease both" }}
           />
           <aside
-            className="fixed inset-y-0 left-0 z-50 flex w-[300px] max-w-[86vw] flex-col md:hidden"
-            style={{
-              background: "var(--glass-bg)",
-              backdropFilter: "blur(48px) saturate(200%)",
-              WebkitBackdropFilter: "blur(48px) saturate(200%)",
-              borderRight: "1px solid var(--separator)",
-              animation: "slideInLeft 0.3s var(--ease-out-expo) both",
-            }}
+            className="lg-sidebar fixed inset-y-0 left-0 z-50 flex w-[300px] max-w-[86vw] flex-col md:hidden"
+            style={{ animation: "slideInLeft 0.3s var(--ease-out-expo) both" }}
           >
             <div
               className="flex items-center justify-between px-5 py-5"
@@ -251,14 +245,7 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
             style={{ animation: "fadeSlideUp 0.25s var(--ease-out-expo) both" }}
           >
             <div
-              className="overflow-hidden rounded-2xl p-2"
-              style={{
-                background: "var(--glass-bg)",
-                backdropFilter: "blur(40px) saturate(200%)",
-                WebkitBackdropFilter: "blur(40px) saturate(200%)",
-                border: "1px solid var(--glass-border)",
-                boxShadow: "0 8px 40px rgba(0,0,0,0.16), 0 2px 8px rgba(0,0,0,0.1)",
-              }}
+              className="glass-menu overflow-hidden rounded-[22px] p-2"
             >
               <p className="px-3 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[0.6px] text-[var(--text-tertiary)]">
                 More
@@ -299,13 +286,7 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
         )}
       >
         <header
-          className="mobile-app-header sticky top-0 z-30 flex items-center justify-between px-5 py-4 md:hidden"
-          style={{
-            background: "var(--glass-bg)",
-            backdropFilter: "blur(24px) saturate(200%)",
-            WebkitBackdropFilter: "blur(24px) saturate(200%)",
-            borderBottom: "1px solid var(--separator)",
-          }}
+          className="mobile-app-header sticky top-0 z-30 flex items-center justify-between border-b px-5 py-4 md:hidden"
         >
           <Link
             href="/dashboard"

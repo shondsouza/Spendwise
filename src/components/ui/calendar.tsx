@@ -26,22 +26,22 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }: C
         nav_button_next: "absolute right-1",
         table: "w-full border-collapse space-y-1",
         head_row: "flex",
-        head_cell: "text-zinc-600 rounded-md w-9 font-normal text-[0.8rem] dark:text-zinc-400",
+        head_cell: "text-[var(--text-secondary)] rounded-md w-9 font-normal text-[0.8rem]",
         row: "flex w-full mt-2",
-        cell: "h-9 w-9 text-center text-sm p-0 relative [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-outside)]:bg-zinc-100/50 [&:has([aria-selected])]:bg-zinc-100 first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20 dark:[&:has([aria-selected].day-outside)]:bg-zinc-800/50 dark:[&:has([aria-selected])]:bg-zinc-800",
+        cell: "h-9 w-9 text-center text-sm p-0 relative [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected])]:bg-[rgba(0,122,255,0.1)] first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
         day: cn(
           buttonVariants({ variant: "ghost" }),
           "h-9 w-9 p-0 font-normal aria-selected:opacity-100"
         ),
         day_range_end: "day-range-end",
         day_selected:
-          "bg-indigo-600 text-white hover:bg-indigo-700 hover:text-white focus:bg-indigo-600 focus:text-white",
-        day_today: "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50",
+          "lg-btn-primary !rounded-full text-white hover:text-white focus:text-white",
+        day_today: "bg-[rgba(0,122,255,0.12)] text-[var(--apple-blue)] font-semibold",
         day_outside:
-          "day-outside text-zinc-500 opacity-50 aria-selected:bg-zinc-100/50 aria-selected:text-zinc-500 aria-selected:opacity-30 dark:text-zinc-400 dark:aria-selected:bg-zinc-800/50 dark:aria-selected:text-zinc-400",
-        day_disabled: "text-zinc-500 opacity-50 dark:text-zinc-400",
+          "day-outside text-[var(--text-secondary)] opacity-50 aria-selected:opacity-40",
+        day_disabled: "text-[var(--text-secondary)] opacity-40",
         day_range_middle:
-          "aria-selected:rounded-none aria-selected:bg-zinc-100 dark:aria-selected:bg-zinc-800",
+          "aria-selected:rounded-none aria-selected:bg-[rgba(0,122,255,0.1)]",
         day_hidden: "invisible",
         ...classNames,
       }}

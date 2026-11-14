@@ -128,7 +128,7 @@ export function SummaryCards({
         <Link
           key={label}
           href={href}
-          className="group flex flex-col rounded-[24px] border border-[var(--separator)] bg-[var(--bg-secondary)] p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_rgba(0,0,0,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(0,0,0,0.08)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[rgba(0,122,255,0.2)]"
+          className="group flex flex-col glass-surface rounded-[24px] p-5 transition-all duration-200 hover:-translate-y-0.5 hover:[box-shadow:var(--lg-shadow-hover)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[rgba(0,122,255,0.2)]"
         >
           <div className="flex items-center justify-between">
             <span

@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useMemo, useState } from "react";
 
-export type AuthMode = "signin" | "signup";
+export type AuthMode = "signin" | "signup" | "welcome";
 
 const AuthModeContext = createContext<{ mode: AuthMode; setMode: (mode: AuthMode) => void } | null>(null);
 

@@ -36,6 +36,18 @@ const SCENES: Record<AuthMode, { image: string; position: string; title: React.R
     ),
     body: "Create your account in a minute. Track every expense, set budgets that keep you honest, and see your progress grow.",
   },
+  welcome: {
+    image: unsplash("photo-1530836369250-ef72a3f5cda8"),
+    position: "object-center",
+    title: (
+      <>
+        You're in.
+        <br />
+        Let's make it yours.
+      </>
+    ),
+    body: "Three quick choices and your SpendWise is ready: your name, your currency and how you usually pay.",
+  },
 };
 
 const MODES = Object.keys(SCENES) as AuthMode[];

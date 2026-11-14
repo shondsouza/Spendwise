@@ -37,7 +37,7 @@ export function DashboardHero({
     : "No top category yet";
 
   return (
-    <section className="relative overflow-hidden rounded-[32px] border border-[var(--separator)] bg-white/95 p-5 shadow-sm">
+    <section className="relative overflow-hidden glass-surface rounded-[32px] p-5">
       <div className="flex items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.32em] text-[var(--text-tertiary)]">
@@ -47,19 +47,19 @@ export function DashboardHero({
             {greeting}, {displayName}
           </p>
         </div>
-        <button className="grid h-11 w-11 place-items-center rounded-3xl border border-[var(--separator)] bg-white text-[var(--text-primary)] shadow-sm">
+        <button className="lg-btn-glass grid h-11 w-11 place-items-center rounded-3xl text-[var(--text-primary)]">
           <Bell className="h-5 w-5" />
         </button>
       </div>
 
-      <div className="mt-5 rounded-[32px] border border-[var(--separator)] bg-white p-5 shadow-sm">
+      <div className="glass-surface mt-5 rounded-[32px] p-5">
         <p className="text-[11px] font-semibold uppercase tracking-[0.32em] text-[var(--text-tertiary)]">
           Total balance
         </p>
         <div className="mt-3 text-[36px] font-extrabold tracking-[-0.88px] text-[var(--text-primary)] sm:text-[44px]">
           <AmountDisplay amount={netBalance} variant={balanceVariant} />
         </div>
-        <div className="mt-4 grid gap-3 rounded-[20px] border border-[var(--separator)] bg-[rgba(15,23,42,0.02)] p-4 text-[13px] font-semibold text-[var(--text-primary)] sm:grid-cols-[1fr_auto]">
+        <div className="mt-4 grid gap-3 lg-field rounded-[20px] p-4 text-[13px] font-semibold text-[var(--text-primary)] sm:grid-cols-[1fr_auto]">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-full bg-[rgba(52,199,89,0.12)] px-2 py-1 text-[var(--apple-green)]">
               <TrendingUp className="h-4 w-4" />
@@ -74,7 +74,7 @@ export function DashboardHero({
       </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-[28px] border border-[var(--separator)] bg-white p-4 shadow-sm">
+        <div className="glass-surface rounded-[28px] p-4">
           <p className="text-[11px] uppercase tracking-[0.32em] text-[var(--text-tertiary)]">Income</p>
           <div className="mt-3 flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-3xl bg-[rgba(59,130,246,0.18)] text-[var(--apple-blue)]">
@@ -87,7 +87,7 @@ export function DashboardHero({
           </div>
         </div>
 
-        <div className="rounded-[28px] border border-[var(--separator)] bg-white p-4 shadow-sm">
+        <div className="glass-surface rounded-[28px] p-4">
           <p className="text-[11px] uppercase tracking-[0.32em] text-[var(--text-tertiary)]">Expenses</p>
           <div className="mt-3 flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-3xl bg-[rgba(255,59,48,0.18)] text-[var(--apple-red)]">

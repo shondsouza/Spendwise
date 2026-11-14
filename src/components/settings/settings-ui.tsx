@@ -227,7 +227,7 @@ export function SegmentedControl<T extends string>({
             className={cn(
               "flex min-h-[32px] flex-1 items-center justify-center gap-1.5 rounded-[8px] px-3 text-[13px] font-semibold tracking-[-0.1px] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)] sm:flex-none",
               selected
-                ? "bg-[var(--bg-secondary)] text-[var(--text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.12),0_1px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]"
+                ? "lg-pill-active text-[var(--text-primary)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             )}
           >

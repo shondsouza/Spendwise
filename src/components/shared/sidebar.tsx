@@ -14,7 +14,6 @@ import {
   FolderOpen,
   Settings,
 } from "lucide-react";
-import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils/cn";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -49,7 +48,6 @@ export function Sidebar({
   isCollapsed = false,
   onToggleCollapse,
 }: SidebarProps) {
-  const { theme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -61,7 +59,6 @@ export function Sidebar({
     return currentPath.startsWith(href);
   };
 
-  const isDark = mounted && (resolvedTheme === "dark" || theme === "dark");
   const userInitial = (userName || "U").charAt(0).toUpperCase();
 
   const loadingSkeleton = (
@@ -93,13 +90,10 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "hidden border-r border-[var(--separator)] md:fixed md:inset-y-0 md:left-0 md:z-40 md:flex md:flex-col transition-all duration-300 ease-in-out",
+        "lg-sidebar hidden md:fixed md:inset-y-0 md:left-0 md:z-40 md:flex md:flex-col transition-all duration-300 ease-in-out",
         isCollapsed ? "md:w-[72px]" : "md:w-64"
       )}
       style={{
-        background: isDark ? "rgba(18, 18, 20, 0.88)" : "rgba(248, 248, 250, 0.88)",
-        backdropFilter: "blur(24px) saturate(180%)",
-        WebkitBackdropFilter: "blur(24px) saturate(180%)",
         visibility: mounted ? "visible" : "hidden",
         opacity: mounted ? 1 : 0,
         pointerEvents: mounted ? "auto" : "none",
@@ -139,7 +133,7 @@ export function Sidebar({
             <button
               onClick={onToggleCollapse}
               className={cn(
-                "absolute -right-3.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full border border-[var(--separator)] bg-[var(--bg-secondary)] text-[var(--text-tertiary)] shadow-sm hover:text-[var(--apple-blue)] hover:border-[var(--apple-blue)] transition-all z-50",
+                "absolute -right-3.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full lg-btn-glass text-[var(--text-secondary)] hover:text-[var(--apple-blue)] transition-all z-50",
                 isCollapsed && "rotate-180"
               )}
             >

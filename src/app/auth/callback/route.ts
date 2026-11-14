@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { isJustCreated } from "@/lib/auth/onboarding";
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
@@ -10,7 +11,11 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
-      return NextResponse.redirect(new URL("/dashboard", requestUrl.origin));
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const next = user && isJustCreated(user) ? "/auth/welcome" : "/dashboard";
+      return NextResponse.redirect(new URL(next, requestUrl.origin));
     }
 
     return NextResponse.redirect(

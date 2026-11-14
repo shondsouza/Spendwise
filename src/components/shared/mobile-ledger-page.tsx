@@ -136,7 +136,7 @@ export function MobileLedgerPage({ title, entries, addAction, onDelete, onEdit, 
                   <MoreVertical className="h-4 w-4" />
                 </button>
                 {openMenuId === entry.id && (
-                  <div className="absolute right-0 top-full z-20 mt-1 min-w-28 rounded-xl border border-[var(--separator)] bg-[var(--bg-secondary)] p-1 shadow-lg">
+                  <div className="absolute right-0 top-full z-20 mt-1 min-w-28 glass-menu rounded-xl p-1">
                     {onEdit && (
                       <button
                         type="button"

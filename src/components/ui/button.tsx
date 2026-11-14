@@ -9,13 +9,11 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-[var(--apple-blue)] text-white hover:bg-[#0071f0] hover:brightness-105",
+        default: "lg-btn-primary text-white hover:brightness-110",
         destructive:
           "bg-[rgba(255,59,48,0.1)] text-[var(--apple-red)] hover:bg-[rgba(255,59,48,0.16)]",
-        outline:
-          "border border-[var(--separator)] bg-[rgba(120,120,128,0.08)] text-[var(--text-primary)] hover:bg-[rgba(120,120,128,0.14)]",
-        secondary:
-          "bg-[rgba(120,120,128,0.12)] text-[var(--apple-blue)] hover:bg-[rgba(120,120,128,0.18)]",
+        outline: "lg-btn-glass text-[var(--text-primary)] hover:brightness-[1.04]",
+        secondary: "lg-btn-glass text-[var(--apple-blue)] hover:brightness-[1.04]",
         ghost: "text-[var(--text-secondary)] hover:bg-[rgba(120,120,128,0.12)] hover:text-[var(--text-primary)]",
         link: "text-[var(--apple-blue)] underline-offset-4 hover:underline",
       },

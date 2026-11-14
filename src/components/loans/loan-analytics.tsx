@@ -1,5 +1,6 @@
 'use client';
 
+import { glassTooltipStyle } from "@/lib/utils/glass-tooltip";
 import React, { useMemo } from 'react';
 import {
   LineChart,
@@ -44,7 +45,7 @@ const CHART_COLORS = [
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] p-3 shadow-lg backdrop-blur-xl">
+    <div className="glass-menu rounded-xl p-3">
       <p className="mb-2 text-[12px] font-semibold text-[var(--text-secondary)]">{label}</p>
       {payload.map((p: { color?: string, name?: string, value?: number }, i: number) => (
         <div key={i} className="flex items-center gap-2">
@@ -215,12 +216,7 @@ export function LoanAnalytics({ loans, allPayments, monthlyIncome = 0 }: LoanAna
                 </Pie>
                 <Tooltip
                   formatter={(v: number) => formatCurrency(v)}
-                  contentStyle={{
-                    background: 'var(--glass-bg)',
-                    border: '1px solid var(--glass-border)',
-                    borderRadius: '12px',
-                    backdropFilter: 'blur(20px)',
-                  }}
+                  contentStyle={glassTooltipStyle}
                 />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: '11px' }} />
               </PieChart>
@@ -248,11 +244,7 @@ export function LoanAnalytics({ loans, allPayments, monthlyIncome = 0 }: LoanAna
                 />
                 <Tooltip
                   formatter={(v: number) => [`${v}%`, 'Progress']}
-                  contentStyle={{
-                    background: 'var(--glass-bg)',
-                    border: '1px solid var(--glass-border)',
-                    borderRadius: '12px',
-                  }}
+                  contentStyle={glassTooltipStyle}
                 />
                 <ReferenceLine x={30} stroke="rgba(255,149,0,0.4)" strokeDasharray="4 4" />
                 <ReferenceLine x={75} stroke="rgba(52,199,89,0.4)" strokeDasharray="4 4" />
@@ -314,11 +306,7 @@ export function LoanAnalytics({ loans, allPayments, monthlyIncome = 0 }: LoanAna
               <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} width={100} />
               <Tooltip
                 formatter={(v: number) => formatCurrency(v)}
-                contentStyle={{
-                  background: 'var(--glass-bg)',
-                  border: '1px solid var(--glass-border)',
-                  borderRadius: '12px',
-                }}
+                contentStyle={glassTooltipStyle}
               />
               <Bar dataKey="value" name="Outstanding" fill="var(--apple-blue)" radius={[0, 6, 6, 0]} />
             </BarChart>

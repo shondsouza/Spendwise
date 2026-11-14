@@ -117,7 +117,7 @@ export function PeriodTotals({ months, years, allTime }: PeriodTotalsProps) {
           )}
         </div>
       </div>
-      <article className="apple-card border border-[var(--separator)] bg-white p-5 shadow-sm">
+      <article className="apple-card p-5">
         <p className="text-[15px] font-semibold text-[var(--text-primary)]">{selectedLabel}</p>
         <dl className="mt-4 grid gap-4 sm:grid-cols-3">
           <div className="flex items-center justify-between gap-3 sm:block">

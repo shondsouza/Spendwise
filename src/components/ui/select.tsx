@@ -17,7 +17,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex min-h-11 w-full items-center justify-between rounded-xl border border-transparent bg-[rgba(120,120,128,0.08)] px-4 py-3 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] transition-all duration-200 focus:border-[var(--apple-blue)] focus:bg-[var(--bg-secondary)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,122,255,0.15)] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[rgba(120,120,128,0.12)] [&>span]:line-clamp-1",
+      "flex min-h-11 w-full items-center justify-between lg-field rounded-xl px-4 py-3 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] transition-all duration-200 focus:border-[var(--apple-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,122,255,0.15)] disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
       className
     )}
     {...props}
@@ -66,7 +66,7 @@ const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        "relative z-50 min-w-[8rem] overflow-hidden rounded-[20px] border border-[var(--glass-border)] bg-[var(--glass-bg)] text-[var(--text-primary)] shadow-xl backdrop-blur-xl",
+        "glass-menu relative z-50 min-w-[8rem] overflow-hidden rounded-[20px] text-[var(--text-primary)]",
         position === "popper" &&
           "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
         className
