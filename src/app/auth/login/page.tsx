@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils/cn";
 import { toast } from "sonner";
 import { ALLOWED_PROVIDERS_LABEL, isAllowedSignupEmail } from "@/lib/auth/allowed-email-domains";
 import { useAuthMode } from "../auth-mode";
+import { playToggleSound } from "@/lib/toggle-sound";
 
 
 type Pending = "send" | "verify" | "resend" | "google" | null;
@@ -317,8 +318,8 @@ export default function LoginPage() {
           </h1>
           <p className="mx-auto mt-3 max-w-[290px] text-[15px] leading-snug text-[var(--text-secondary)]">
             {isSignup
-              ? "Enter your email and we'll send you a code to get started."
-              : "Enter your email and we'll send you a code. No password needed."}
+              ? "Join SpendWise with your email. We'll send a quick code to confirm it's you."
+              : "Welcome back. Use your email and we'll send a one-time code to sign you in."}
           </p>
         </div>
       ) : (
@@ -434,6 +435,7 @@ export default function LoginPage() {
               type="button"
               disabled={busy}
               onClick={() => {
+                playToggleSound(!isSignup);
                 setMode(isSignup ? "signin" : "signup");
                 setEmailError(null);
                 setFormError(null);

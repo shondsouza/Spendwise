@@ -5,6 +5,7 @@ import Image from "next/image";
 import { BarChart3, Moon, PiggyBank, Sparkles, Sun, Wallet } from "lucide-react";
 import { useTheme } from "next-themes";
 import { AuthModeProvider, useAuthMode, type AuthMode } from "./auth-mode";
+import { playToggleSound } from "@/lib/toggle-sound";
 
 const unsplash = (id: string) =>
   `https://images.unsplash.com/${id}?w=1400&q=80&auto=format&fit=crop`;
@@ -79,7 +80,10 @@ function ThemeToggle() {
             role="radio"
             aria-checked={active}
             aria-label={`${label} theme`}
-            onClick={() => setTheme(value)}
+            onClick={() => {
+              if (!active) playToggleSound(value === "dark");
+              setTheme(value);
+            }}
             className={`relative z-10 flex h-8 w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)] ${
               active ? "text-[#1d1d1f] dark:text-white" : "text-[var(--text-secondary)]"
             }`}
