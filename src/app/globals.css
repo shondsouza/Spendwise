@@ -17,8 +17,8 @@
 
   /* Text */
   --text-primary: #1d1d1f;
-  --text-secondary: #6e6e73;
-  --text-tertiary: #aeaeb2;
+  --text-secondary: #55565c;
+  --text-tertiary: #86868b;
 
   /* Apple System Colors */
   --apple-blue: #007aff;
@@ -43,25 +43,27 @@
   --border: rgba(60, 60, 67, 0.18);
 
   /* Vibrancy / Glass (menus, dialogs, bars: denser so text stays readable over content) */
-  --glass-bg: rgba(255, 255, 255, 0.78);
+  --glass-bg: rgba(255, 255, 255, 0.86);
   --glass-border: rgba(255, 255, 255, 0.7);
 
   /* Liquid Glass surfaces (cards): same recipe as the sign-in screen */
-  --lg-fill: linear-gradient(135deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.42));
-  --lg-edge: rgba(255, 255, 255, 0.78);
+  --lg-fill: linear-gradient(135deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.66));
+  --lg-edge: rgba(255, 255, 255, 0.95);
   --lg-blur: blur(30px) saturate(180%);
   --lg-shadow:
-    0 2px 8px rgba(40, 70, 160, 0.05),
-    0 14px 38px rgba(40, 70, 160, 0.1),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.92),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.3);
+    0 0 0 1px rgba(50, 70, 140, 0.08),
+    0 2px 6px rgba(40, 70, 160, 0.08),
+    0 16px 40px rgba(40, 70, 160, 0.16),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.4);
   --lg-shadow-hover:
-    0 4px 12px rgba(40, 70, 160, 0.07),
-    0 22px 52px rgba(40, 70, 160, 0.15),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.3);
-  --lg-control: rgba(255, 255, 255, 0.55);
-  --lg-control-edge: rgba(255, 255, 255, 0.85);
+    0 0 0 1px rgba(50, 70, 140, 0.1),
+    0 4px 12px rgba(40, 70, 160, 0.1),
+    0 24px 56px rgba(40, 70, 160, 0.22),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.4);
+  --lg-control: rgba(255, 255, 255, 0.72);
+  --lg-control-edge: rgba(255, 255, 255, 0.95);
 
   /* Bottom nav height for safe area */
   --bottom-nav-height: 68px;
@@ -352,11 +354,11 @@ caption,
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 60% 55% at 8% 12%, rgba(111, 168, 255, 0.55), transparent 70%),
-    radial-gradient(ellipse 55% 50% at 92% 18%, rgba(183, 156, 255, 0.45), transparent 70%),
-    radial-gradient(ellipse 60% 55% at 78% 92%, rgba(255, 180, 138, 0.42), transparent 70%),
-    radial-gradient(ellipse 50% 45% at 18% 88%, rgba(120, 220, 200, 0.3), transparent 70%),
-    linear-gradient(160deg, #eef3ff 0%, #f3eefc 50%, #fbf1ec 100%);
+    radial-gradient(ellipse 60% 55% at 8% 12%, rgba(111, 168, 255, 0.62), transparent 70%),
+    radial-gradient(ellipse 55% 50% at 92% 18%, rgba(183, 156, 255, 0.52), transparent 70%),
+    radial-gradient(ellipse 60% 55% at 78% 92%, rgba(255, 180, 138, 0.48), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 18% 88%, rgba(120, 220, 200, 0.34), transparent 70%),
+    linear-gradient(160deg, #e3ebfb 0%, #ebe5f8 50%, #f6e9e2 100%);
 }
 
 .dark .dashboard-app-shell::before {
@@ -2396,13 +2398,13 @@ select:focus {
 
 /* Desktop sidebar: a tall pane of liquid glass */
 .lg-sidebar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.38));
+  background: linear-gradient(180deg, rgba(246, 249, 255, 0.84), rgba(236, 241, 255, 0.72));
   -webkit-backdrop-filter: blur(40px) saturate(190%);
   backdrop-filter: blur(40px) saturate(190%);
-  border-right: 1px solid rgba(255, 255, 255, 0.75);
+  border-right: 1px solid rgba(50, 70, 140, 0.14);
   box-shadow:
-    10px 0 40px rgba(40, 70, 160, 0.07),
-    inset -1px 0 0 rgba(255, 255, 255, 0.5);
+    12px 0 44px rgba(40, 70, 160, 0.14),
+    inset -1px 0 0 rgba(255, 255, 255, 0.9);
 }
 
 .dark .lg-sidebar {
@@ -2470,10 +2472,10 @@ select:focus {
   }
 
   .lg-field {
-    background: rgba(255, 255, 255, 0.5);
+    background: rgba(255, 255, 255, 0.68);
     -webkit-backdrop-filter: blur(14px) saturate(170%);
     backdrop-filter: blur(14px) saturate(170%);
-    border: 1px solid rgba(255, 255, 255, 0.8);
+    border: 1px solid rgba(60, 80, 150, 0.16);
     box-shadow:
       inset 0 1px 3px rgba(20, 40, 100, 0.08),
       inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -2499,7 +2501,7 @@ select:focus {
     background: rgba(255, 255, 255, 0.5);
     -webkit-backdrop-filter: blur(14px) saturate(170%);
     backdrop-filter: blur(14px) saturate(170%);
-    border: 1px solid rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(60, 80, 150, 0.16);
     box-shadow:
       0 6px 18px rgba(30, 60, 140, 0.1),
       inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
