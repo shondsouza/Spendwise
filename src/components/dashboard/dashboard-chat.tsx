@@ -11,14 +11,9 @@ interface ChatMessage {
   content: string;
 }
 
-interface GuestChatData {
-  expenses: Array<{ title: string; amount: number; category: string; date: string }>;
-  income: Array<{ title: string; amount: number; category: string; date: string }>;
-}
-
 const suggestions = ["Total expenses this month", "How much did I spend today?", "What is my balance?"];
 
-export function DashboardChat({ guestData }: { guestData?: GuestChatData }) {
+export function DashboardChat() {
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -49,7 +44,7 @@ export function DashboardChat({ guestData }: { guestData?: GuestChatData }) {
     startTransition(async () => {
       let result;
       try {
-        result = await answerDashboardQuestion(trimmed, guestData);
+        result = await answerDashboardQuestion(trimmed);
       } catch {
         result = {
           data: null,

@@ -17,7 +17,6 @@ import {
   FileJson,
   FileSpreadsheet,
   Gauge,
-  HardDrive,
   KeyRound,
   Loader2,
   LogOut,
@@ -52,7 +51,6 @@ import {
   type NavSection,
 } from "@/components/settings/settings-ui";
 import { createClient } from "@/lib/supabase/client";
-import { useGuestData } from "@/lib/guest-data";
 import { PAYMENT_METHODS } from "@/lib/constants/config";
 import {
   BUDGET_ALERT_PERCENTS,
@@ -180,8 +178,6 @@ function SettingsSkeleton() {
 
 export default function SettingsPage() {
   const router = useRouter();
-  const guestData = useGuestData();
-  const isGuest = guestData.isGuest;
   const { theme, setTheme } = useTheme();
   const prefs = useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
 
@@ -229,16 +225,14 @@ export default function SettingsPage() {
       setLoading(false);
     });
 
-    if (!isGuest) {
-      checkDatabaseSize(supabase).then((size) => {
-        if (!cancelled) setDatabaseSize(size);
-      });
-    }
+    checkDatabaseSize(supabase).then((size) => {
+      if (!cancelled) setDatabaseSize(size);
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [isGuest]);
+  }, []);
 
   /** Applies a preference instantly, then syncs to the account in order so a slow request can't overwrite a newer one. */
   const updatePref = (partial: Partial<AppPreferences>) => {
@@ -288,7 +282,7 @@ export default function SettingsPage() {
   const handleExport = async (kind: "csv" | "json") => {
     setExporting(kind);
     try {
-      const backup = await fetchBackup(isGuest ? guestData : null);
+      const backup = await fetchBackup();
       if (kind === "csv") {
         const rows = downloadTransactionsCsv(backup);
         if (rows === 0) toast.info("No transactions to export yet");
@@ -330,12 +324,9 @@ export default function SettingsPage() {
   const handleClearData = async () => {
     setClearing(true);
     try {
-      if (isGuest) {
-        guestData.deleteAll();
-      } else {
-        const { error } = await clearAllData();
+              const { error } = await clearAllData();
         if (error) throw new Error(error);
-      }
+      
       toast.success("All data cleared");
       setClearOpen(false);
       router.refresh();
@@ -361,7 +352,7 @@ export default function SettingsPage() {
 
   if (loading) return <SettingsSkeleton />;
 
-  const displayName = savedName || (isGuest ? "Guest" : "SpendWise member");
+  const displayName = savedName || ("SpendWise member");
   const avatarUrl: string | undefined = user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
   const provider = user?.app_metadata?.provider as string | undefined;
   const providerLabel = provider ? PROVIDER_LABELS[provider] ?? provider : "Email";
@@ -434,11 +425,11 @@ export default function SettingsPage() {
                       )}
                     </div>
                     <p className="truncate text-[13px] text-[var(--text-secondary)]">
-                      {isGuest ? "Exploring as a guest" : user?.email}
+                      {user?.email}
                     </p>
                     <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-tertiary)]">
-                      {isGuest ? <HardDrive className="h-3.5 w-3.5" /> : <Cloud className="h-3.5 w-3.5" />}
-                      {isGuest ? "Settings and data stay in this browser" : `Settings sync to your account${memberSince ? ` · Member since ${memberSince}` : ""}`}
+                      {<Cloud className="h-3.5 w-3.5" />}
+                      {`Settings sync to your account${memberSince ? ` · Member since ${memberSince}` : ""}`}
                     </p>
                   </div>
                 </div>
@@ -461,22 +452,9 @@ export default function SettingsPage() {
               icon={UserRound}
               tone="var(--apple-blue)"
               title="Account"
-              description={isGuest ? "You're using SpendWise without an account" : "Your profile and sign-in"}
+              description={"Your profile and sign-in"}
             >
-              {isGuest ? (
-                <>
-                  <SettingsRow
-                    icon={HardDrive}
-                    title="Guest mode"
-                    description="Everything you add is saved in this browser only. Download a backup before clearing browser data or switching devices."
-                  />
-                  <SettingsRow icon={LogOut} title="Leave guest mode" description="Return to the sign-in screen">
-                    <Button variant="outline" size="sm" onClick={() => handleSignOut("local")} disabled={signingOut !== null}>
-                      {signingOut ? "Leaving…" : "Leave"}
-                    </Button>
-                  </SettingsRow>
-                </>
-              ) : (
+              {(
                 <>
                   <form onSubmit={handleSaveName}>
                     <SettingsRow title="Display name" htmlFor="display-name" description="Shown in the sidebar and greetings" stackOnMobile>
@@ -673,7 +651,7 @@ export default function SettingsPage() {
               icon={Database}
               tone="var(--apple-teal)"
               title="Your data"
-              description={isGuest ? "Stored in this browser" : "Download a copy any time"}
+              description={"Download a copy any time"}
             >
               {databaseSize !== null && (
                 <div className="space-y-2.5 px-4 py-3.5 sm:px-5">
@@ -730,19 +708,17 @@ export default function SettingsPage() {
               description="These can't be undone"
               danger
             >
-              <SettingsRow title="Clear all data" description={isGuest ? "Erase everything saved in this browser" : "Erase all your records but keep your account"}>
+              <SettingsRow title="Clear all data" description={"Erase all your records but keep your account"}>
                 <Button variant="destructive" size="sm" onClick={() => setClearOpen(true)}>
                   Clear data
                 </Button>
               </SettingsRow>
-              {!isGuest && (
-                <SettingsRow title="Delete account" description="Permanently remove your account and everything in it">
-                  <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
-                    <Trash2 className="mr-1.5 h-4 w-4" />
-                    Delete
-                  </Button>
-                </SettingsRow>
-              )}
+              <SettingsRow title="Delete account" description="Permanently remove your account and everything in it">
+                <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
+                  <Trash2 className="mr-1.5 h-4 w-4" />
+                  Delete
+                </Button>
+              </SettingsRow>
             </SettingsSection>
               </>
             )}
@@ -760,7 +736,7 @@ export default function SettingsPage() {
             <p className="mt-1 text-[var(--text-primary)]">
               expenses, income, budgets, categories, loans and loan payments, and money lent or borrowed.
             </p>
-            <p className="mt-2">{isGuest ? "This browser will start fresh." : "Your account and settings stay."}</p>
+            <p className="mt-2">Your account and settings stay.</p>
           </>
         }
         confirmLabel="Clear all data"
@@ -781,24 +757,22 @@ export default function SettingsPage() {
         </Button>
       </ConfirmActionDialog>
 
-      {!isGuest && (
-        <ConfirmActionDialog
-          open={deleteOpen}
-          onOpenChange={setDeleteOpen}
-          title="Delete your account?"
-          description={
-            <p>
-              Your account <span className="font-semibold text-[var(--text-primary)]">{user?.email}</span> and all of
-              its data will be permanently deleted. You won&apos;t be able to recover it.
-            </p>
-          }
-          confirmLabel="Delete account"
-          busyLabel="Deleting…"
-          busy={deleting}
-          confirmPhrase="DELETE"
-          onConfirm={handleDeleteAccount}
-        />
-      )}
+      <ConfirmActionDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete your account?"
+        description={
+          <p>
+            Your account <span className="font-semibold text-[var(--text-primary)]">{user?.email}</span> and all of
+            its data will be permanently deleted. You won&apos;t be able to recover it.
+          </p>
+        }
+        confirmLabel="Delete account"
+        busyLabel="Deleting…"
+        busy={deleting}
+        confirmPhrase="DELETE"
+        onConfirm={handleDeleteAccount}
+      />
     </div>
   );
 }

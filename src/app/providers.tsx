@@ -19,7 +19,7 @@ export function Providers({ children }: ProvidersProps) {
     loadPreferences();
     const supabase = createClient();
     supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user || user.is_anonymous) return;
+      if (!user) return;
       updatePreferences(preferencesFromMetadata(user.user_metadata));
     });
   }, []);

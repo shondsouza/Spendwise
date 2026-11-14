@@ -8,7 +8,6 @@ import { AddMoneyTakenDialog } from "@/components/money/add-money-taken-dialog";
 import { EditMoneyTakenDialog } from "@/components/money/edit-money-taken-dialog";
 import { AddRepaymentDialog } from "@/components/money/add-repayment-dialog";
 import { getMoneyTaken, getTakenRepayments, deleteMoneyTaken } from "@/app/actions/money.actions";
-import { useGuestData } from "@/lib/guest-data";
 import type { MoneyTaken, TakenRepayment } from "@/types/money.types";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils/date";
@@ -21,39 +20,27 @@ export default function BorrowedPage() {
   const [repayments, setRepayments] = useState<Record<string, TakenRepayment[]>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const guestData = useGuestData();
 
   const refresh = async () => {
     setLoading(true);
-    if (guestData.isGuest) {
-      setEntries(guestData.moneyTaken);
-      const map: Record<string, TakenRepayment[]> = {};
-      guestData.moneyTaken.forEach((entry) => {
-        map[entry.id] = guestData.takenRepayments.filter((repayment) => repayment.taken_id === entry.id);
-      });
-      setRepayments(map);
-      setLoading(false);
-      return;
-    }
     const result = await getMoneyTaken(100);
     if (result.data) setEntries(result.data);
     setLoading(false);
   };
 
-  useEffect(() => { refresh(); }, [guestData.isGuest, guestData.moneyTaken, guestData.takenRepayments]);
+  useEffect(() => { refresh(); }, []);
 
   const toggle = async (id: string) => {
     setExpanded(expanded === id ? null : id);
     if (expanded === id || repayments[id]) return;
-    if (!guestData.isGuest) {
-      const result = await getTakenRepayments(id);
+    const result = await getTakenRepayments(id);
       if (result.data) setRepayments((previous) => ({ ...previous, [id]: result.data! }));
-    }
+    
   };
 
   const remove = async (id: string) => {
     if (!confirmIfNeeded("Delete this borrowed-money entry?")) return;
-    const result = guestData.isGuest ? (guestData.deleteMoneyTaken(id), { error: null }) : await deleteMoneyTaken(id);
+    const result = await deleteMoneyTaken(id);
     if (result.error) toast.error(result.error);
     else { toast.success("Entry deleted"); refresh(); }
   };

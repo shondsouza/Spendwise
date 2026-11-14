@@ -13,7 +13,9 @@ export default async function DashboardLayout({ children }: DashboardLayoutProps
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user || (!user.is_anonymous && !user.email_confirmed_at)) {
+  if (!user || user.is_anonymous || !user.email_confirmed_at) {
+    // Guest (anonymous) sessions are no longer supported: end any leftover one.
+    if (user?.is_anonymous) await supabase.auth.signOut();
     redirect("/auth/login");
   }
 
@@ -21,11 +23,10 @@ export default async function DashboardLayout({ children }: DashboardLayoutProps
     user.user_metadata?.full_name ||
     user.user_metadata?.name ||
     user.email?.split("@")[0] ||
-    (user.is_anonymous ? "Guest" : undefined) ||
     "User";
 
   return (
-    <DashboardShell userName={userName} isGuest={!!user.is_anonymous}>
+    <DashboardShell userName={userName}>
       {children}
     </DashboardShell>
   );

@@ -1,5 +1,4 @@
 import { createClient } from "@/lib/supabase/client";
-import type { GuestData } from "@/lib/guest-data";
 
 /** Backup key → Supabase table. Keys match table names so a backup maps 1:1 onto the schema. */
 const BACKUP_TABLES = {
@@ -18,24 +17,7 @@ const BACKUP_TABLES = {
 type BackupKey = keyof typeof BACKUP_TABLES;
 export type Backup = Record<BackupKey, Record<string, unknown>[]>;
 
-function fromGuest(data: GuestData): Backup {
-  return {
-    expenses: data.expenses as unknown as Record<string, unknown>[],
-    income: data.income as unknown as Record<string, unknown>[],
-    budgets: data.budgets as unknown as Record<string, unknown>[],
-    categories: data.categories as unknown as Record<string, unknown>[],
-    user_loans: data.loans as unknown as Record<string, unknown>[],
-    loan_payments: data.loanPayments as unknown as Record<string, unknown>[],
-    money_given: data.moneyGiven as unknown as Record<string, unknown>[],
-    given_repayments: data.givenRepayments as unknown as Record<string, unknown>[],
-    money_taken: data.moneyTaken as unknown as Record<string, unknown>[],
-    taken_repayments: data.takenRepayments as unknown as Record<string, unknown>[],
-  };
-}
-
-export async function fetchBackup(guest: GuestData | null): Promise<Backup> {
-  if (guest) return fromGuest(guest);
-
+export async function fetchBackup(): Promise<Backup> {
   const supabase = createClient();
   const keys = Object.keys(BACKUP_TABLES) as BackupKey[];
   const results = await Promise.all(

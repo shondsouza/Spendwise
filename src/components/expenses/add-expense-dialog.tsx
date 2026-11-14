@@ -28,7 +28,6 @@ import { addExpense, updateExpense } from "@/app/actions/expense.actions";
 import { getCategories } from "@/app/actions/category.actions";
 import { toast } from "sonner";
 import { Expense, Category } from "@/types";
-import { useGuestData } from "@/lib/guest-data";
 import { getPreferences } from "@/lib/preferences";
 
 interface AddExpenseDialogProps {
@@ -53,18 +52,12 @@ export function AddExpenseDialog({ onSuccess, expense, trigger, onClose }: AddEx
   const [savedCategories, setSavedCategories] = useState<Category[]>([]);
   const isEditing = !!expense;
   const [formData, setFormData] = useState(emptyForm);
-  const guestData = useGuestData();
-  const isGuest = guestData.isGuest;
 
   // Fetch the user's categories (custom ones and renamed/removed defaults) when the dialog opens
   useEffect(() => {
     if (open) {
       const fetchCategories = async () => {
         try {
-          if (isGuest) {
-            setSavedCategories(guestData.categories);
-            return;
-          }
           const result = await getCategories();
           if (result.data) {
             setSavedCategories(result.data);
@@ -112,22 +105,7 @@ export function AddExpenseDialog({ onSuccess, expense, trigger, onClose }: AddEx
       formDataObj.append("payment_method", formData.payment_method);
       formDataObj.append("notes", formData.notes);
 
-      const result = isGuest
-        ? {
-            data: guestData.saveExpense(
-              {
-                title: formData.title,
-                amount: Number(formData.amount),
-                category: formData.category,
-                date: formData.date,
-                payment_method: formData.payment_method,
-                notes: formData.notes,
-              },
-              isEditing ? expense!.id : undefined
-            ),
-            error: null,
-          }
-        : isEditing
+      const result = isEditing
           ? await updateExpense(expense!.id, formDataObj)
           : await addExpense(formDataObj);
 

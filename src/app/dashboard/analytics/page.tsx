@@ -8,7 +8,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { AmountDisplay } from "@/components/shared/amount-display";
 import { format, subMonths } from "date-fns";
-import { useGuestData } from "@/lib/guest-data";
 import {
   PeriodTotals,
   type CategoryAmount,
@@ -143,45 +142,6 @@ function combinePeriodAmounts(expenses: AggregatedPeriods, income: AggregatedPer
   };
 }
 
-function aggregateGuestPeriods(
-  expenses: { amount: number; date: string }[],
-  income: { amount: number; date: string }[]
-) {
-  const aggregateRows = (rows: { amount: number; date: string; category?: string }[]) => {
-    const result: AggregatedPeriods = {
-      months: new Map(),
-      years: new Map(),
-      categoriesByMonth: new Map(),
-      categoriesByYear: new Map(),
-      categoriesAllTime: new Map(),
-      total: 0,
-    };
-    for (const row of rows) {
-      const amount = Number(row.amount) || 0;
-      const month = row.date.slice(0, 7);
-      const year = row.date.slice(0, 4);
-      result.months.set(month, (result.months.get(month) ?? 0) + amount);
-      result.years.set(year, (result.years.get(year) ?? 0) + amount);
-      if (row.category) {
-        const monthCategories = result.categoriesByMonth.get(month) ?? new Map<string, number>();
-        monthCategories.set(row.category, (monthCategories.get(row.category) ?? 0) + amount);
-        result.categoriesByMonth.set(month, monthCategories);
-        const yearCategories = result.categoriesByYear.get(year) ?? new Map<string, number>();
-        yearCategories.set(row.category, (yearCategories.get(row.category) ?? 0) + amount);
-        result.categoriesByYear.set(year, yearCategories);
-        result.categoriesAllTime.set(
-          row.category,
-          (result.categoriesAllTime.get(row.category) ?? 0) + amount
-        );
-      }
-      result.total += amount;
-    }
-    return result;
-  };
-
-  return combinePeriodAmounts(aggregateRows(expenses), aggregateRows(income));
-}
-
 export default function AnalyticsPage() {
   const [data, setData] = useState<AnalyticsData>({
     monthlyTrend: [],
@@ -195,47 +155,10 @@ export default function AnalyticsPage() {
     },
   });
   const [loading, setLoading] = useState(true);
-  const guestData = useGuestData();
 
   useEffect(() => {
-    if (guestData.isGuest) {
-      const monthlyTrend: MonthlyTrendItem[] = [];
-      for (let i = 5; i >= 0; i--) {
-        const date = subMonths(new Date(), i);
-        const month = date.getMonth();
-        const year = date.getFullYear();
-        monthlyTrend.push({
-          month: format(date, "MMM"),
-          expenses: guestData.expenses.filter((item) => {
-            const value = new Date(item.date);
-            return value.getMonth() === month && value.getFullYear() === year;
-          }).reduce((sum, item) => sum + Number(item.amount), 0),
-          income: guestData.income.filter((item) => {
-            const value = new Date(item.date);
-            return value.getMonth() === month && value.getFullYear() === year;
-          }).reduce((sum, item) => sum + Number(item.amount), 0),
-        });
-      }
-      const now = new Date();
-      const year = now.getFullYear();
-      const currentExpenses = guestData.expenses.filter((item) => {
-        const value = new Date(item.date);
-        return value.getMonth() === now.getMonth() && value.getFullYear() === now.getFullYear();
-      });
-      const total = currentExpenses.reduce((sum, item) => sum + Number(item.amount), 0);
-      const periodAmounts = aggregateGuestPeriods(guestData.expenses, guestData.income);
-      setData({
-        monthlyTrend,
-        ...periodAmounts,
-        stats: {
-          dailyAverage: Math.round(total / new Date(year, now.getMonth() + 1, 0).getDate()),
-          biggestExpense: Math.max(0, ...currentExpenses.map((item) => Number(item.amount))),
-          monthOverMonthChange: 0,
-        },
-      });
-      setLoading(false);
-    } else fetchAnalytics();
-  }, [guestData.isGuest, guestData.expenses, guestData.income]);
+    fetchAnalytics();
+  }, []);
 
   const fetchAnalytics = async () => {
     const supabase = createClient();

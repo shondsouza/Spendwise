@@ -29,13 +29,11 @@ import { useHaptic } from "@/hooks/use-haptic";
 
 import { cn } from "@/lib/utils/cn";
 import { createClient } from "@/lib/supabase/client";
-import { GuestDataProvider } from "@/lib/guest-data";
 import { SpendwiseTour } from "@/components/dashboard/spendwise-tour";
 
 interface DashboardShellProps {
   children: React.ReactNode;
   userName: string;
-  isGuest: boolean;
 }
 
 const mainNav = [
@@ -80,7 +78,7 @@ function getPageTitle(pathname: string): string {
   return "SpendWise";
 }
 
-export default function DashboardShell({ children, userName, isGuest }: DashboardShellProps) {
+export default function DashboardShell({ children, userName }: DashboardShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { haptic } = useHaptic();
@@ -116,7 +114,7 @@ export default function DashboardShell({ children, userName, isGuest }: Dashboar
   const userInitial = (userName || "U").charAt(0).toUpperCase();
 
   return (
-    <GuestDataProvider enabled={isGuest}>
+    <>
       <div className="dashboard-app-shell flex h-screen min-h-dvh bg-[var(--bg-primary)]">
       {showTour && <SpendwiseTour onClose={() => setShowTour(false)} />}
       <Sidebar
@@ -430,6 +428,6 @@ export default function DashboardShell({ children, userName, isGuest }: Dashboar
         </nav>
       </main>
       </div>
-    </GuestDataProvider>
+    </>
   );
 }

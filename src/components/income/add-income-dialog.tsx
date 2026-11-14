@@ -27,7 +27,6 @@ import { addIncome, updateIncome } from "@/app/actions/income.actions";
 import { getCategories } from "@/app/actions/category.actions";
 import { toast } from "sonner";
 import { Category, Income } from "@/types";
-import { useGuestData } from "@/lib/guest-data";
 
 interface AddIncomeDialogProps {
   onSuccess?: () => void;
@@ -51,8 +50,6 @@ export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddInco
   const [savedCategories, setSavedCategories] = useState<Category[]>([]);
   const isEditing = !!income;
   const [formData, setFormData] = useState(emptyForm);
-  const guestData = useGuestData();
-  const isGuest = guestData.isGuest;
 
   useEffect(() => {
     if (income) {
@@ -78,10 +75,6 @@ export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddInco
     if (open) {
       const fetchCategories = async () => {
         try {
-          if (isGuest) {
-            setSavedCategories(guestData.categories);
-            return;
-          }
           const result = await getCategories();
           if (result.data) {
             setSavedCategories(result.data);
@@ -109,22 +102,7 @@ export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddInco
       formDataObj.append("source", formData.source);
       formDataObj.append("notes", formData.notes);
 
-      const result = isGuest
-        ? {
-            data: guestData.saveIncome(
-              {
-                title: formData.title,
-                amount: Number(formData.amount),
-                category: formData.category,
-                date: formData.date,
-                source: formData.source,
-                notes: formData.notes,
-              },
-              isEditing ? income!.id : undefined
-            ),
-            error: null,
-          }
-        : isEditing
+      const result = isEditing
           ? await updateIncome(income!.id, formDataObj)
           : await addIncome(formDataObj);
 

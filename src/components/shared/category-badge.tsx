@@ -12,31 +12,57 @@ interface CategoryBadgeProps {
   showIcon?: boolean;
 }
 
+// Every badge on a page needs the same list, so share one in-flight request
+// instead of having each badge fetch it. Refreshed after a short TTL so
+// renames made elsewhere still show up.
+const CACHE_TTL_MS = 30_000;
+let cachedCategories: { promise: Promise<Category[]>; at: number } | null = null;
+
+function loadCustomCategories(): Promise<Category[]> {
+  if (cachedCategories && Date.now() - cachedCategories.at < CACHE_TTL_MS) {
+    return cachedCategories.promise;
+  }
+
+  const promise = (async () => {
+    const supabase = createClient();
+    // getSession reads the local session; no extra auth round-trip per load.
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const userId = session?.user?.id;
+    if (!userId) return [];
+
+    const { data, error } = await supabase
+      .from("categories")
+      .select("*")
+      .eq("user_id", userId);
+    if (error) throw error;
+    return (data as Category[]) || [];
+  })();
+
+  cachedCategories = { promise, at: Date.now() };
+  // Don't keep a failed request cached.
+  promise.catch(() => {
+    if (cachedCategories?.promise === promise) cachedCategories = null;
+  });
+  return promise;
+}
+
 export function CategoryBadge({ category, type = "expense", showIcon = true }: CategoryBadgeProps) {
   const [customCategories, setCustomCategories] = useState<Category[]>([]);
 
   useEffect(() => {
-    async function fetchCustomCategories() {
-      try {
-        const supabase = createClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        if (!user) return;
-
-        const { data } = await supabase
-          .from("categories")
-          .select("*")
-          .eq("user_id", user.id);
-
-        setCustomCategories(data || []);
-      } catch (error) {
+    let active = true;
+    loadCustomCategories()
+      .then((categories) => {
+        if (active) setCustomCategories(categories);
+      })
+      .catch((error) => {
         console.error("Error fetching custom categories:", error);
-      }
-    }
-
-    fetchCustomCategories();
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Check default categories first

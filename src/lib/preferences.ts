@@ -162,7 +162,7 @@ export async function savePreferences(partial: Partial<AppPreferences>): Promise
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return;
+  if (!user) return;
   const { error } = await supabase.auth.updateUser({ data: next });
   if (error) throw error;
 }
