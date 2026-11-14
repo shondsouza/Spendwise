@@ -5,7 +5,7 @@ import Image from "next/image";
 import { BarChart3, Moon, PiggyBank, Sparkles, Sun, Wallet } from "lucide-react";
 import { useTheme } from "next-themes";
 import { AuthModeProvider, useAuthMode, type AuthMode } from "./auth-mode";
-import { playToggleSound } from "@/lib/toggle-sound";
+import { playHoverOffSound, playHoverSound, playToggleSound } from "@/lib/toggle-sound";
 
 const unsplash = (id: string) =>
   `https://images.unsplash.com/${id}?w=1400&q=80&auto=format&fit=crop`;
@@ -96,12 +96,28 @@ function ThemeToggle() {
   );
 }
 
+const INTERACTIVE = "button, a, [role='radio']";
+
+/** The enabled button/link under the pointer, if the pointer just crossed its edge. */
+function crossedControl(event: React.MouseEvent<HTMLElement>, to: EventTarget | null) {
+  const control = (event.target as HTMLElement).closest(INTERACTIVE);
+  if (!control || (control as HTMLButtonElement).disabled) return null;
+  return to instanceof Node && control.contains(to) ? null : control;
+}
+
 function AuthShell({ children }: { children: React.ReactNode }) {
   const { mode } = useAuthMode();
   const scene = SCENES[mode];
 
   return (
-    <div className="relative isolate flex min-h-screen min-h-dvh items-center justify-center overflow-hidden bg-[#e9e4f7] px-4 py-8 dark:bg-[#05070f] sm:px-8">
+    <div
+      onMouseOver={(event) => {
+        if (crossedControl(event, event.relatedTarget)) playHoverSound();
+      }}
+      onMouseOut={(event) => {
+        if (crossedControl(event, event.relatedTarget)) playHoverOffSound();
+      }}
+      className="relative isolate flex min-h-screen min-h-dvh items-center justify-center overflow-hidden bg-[#e9e4f7] px-4 py-8 dark:bg-[#05070f] sm:px-8">
       {/* Smooth colour behind the glass: the same wallpaper, enlarged and softened */}
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         {MODES.map((key) => (
