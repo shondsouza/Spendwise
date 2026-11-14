@@ -22,7 +22,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus } from "lucide-react";
-import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/constants/config";
+import { PAYMENT_METHODS } from "@/lib/constants/config";
+import { buildCategoryOptions, resolveCategoryValue } from "@/lib/utils/category-options";
 import { addExpense, updateExpense } from "@/app/actions/expense.actions";
 import { getCategories } from "@/app/actions/category.actions";
 import { toast } from "sonner";
@@ -49,24 +50,24 @@ const emptyForm = {
 export function AddExpenseDialog({ onSuccess, expense, trigger, onClose }: AddExpenseDialogProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [customCategories, setCustomCategories] = useState<Category[]>([]);
+  const [savedCategories, setSavedCategories] = useState<Category[]>([]);
   const isEditing = !!expense;
   const [formData, setFormData] = useState(emptyForm);
   const guestData = useGuestData();
   const isGuest = guestData.isGuest;
 
-  // Fetch custom categories when dialog opens
+  // Fetch the user's categories (custom ones and renamed/removed defaults) when the dialog opens
   useEffect(() => {
     if (open) {
       const fetchCategories = async () => {
         try {
           if (isGuest) {
-            setCustomCategories(guestData.categories.filter((cat) => cat.type === "expense" || cat.type === "both"));
+            setSavedCategories(guestData.categories);
             return;
           }
           const result = await getCategories();
           if (result.data) {
-            setCustomCategories(result.data.filter(cat => cat.type === "expense" || cat.type === "both"));
+            setSavedCategories(result.data);
           }
         } catch {
           // Ignore errors, just use default categories
@@ -95,6 +96,8 @@ export function AddExpenseDialog({ onSuccess, expense, trigger, onClose }: AddEx
       setOpen(true);
     }
   }, [expense]);
+
+  const categoryOptions = buildCategoryOptions("expense", savedCategories);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -214,34 +217,18 @@ export function AddExpenseDialog({ onSuccess, expense, trigger, onClose }: AddEx
           <div className="space-y-2">
             <Label htmlFor="category">Category</Label>
             <Select
-              value={formData.category}
+              value={resolveCategoryValue(categoryOptions, formData.category)}
               onValueChange={(value) => setFormData({ ...formData, category: value })}
             >
               <SelectTrigger id="category" disabled={loading}>
                 <SelectValue placeholder="Select a category" />
               </SelectTrigger>
               <SelectContent>
-                {customCategories.length > 0 && (
-                  <>
-                    <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
-                      Custom
-                    </div>
-                    {customCategories.map((cat) => (
-                      <SelectItem key={cat.id} value={cat.name}>
-                        {cat.emoji} {cat.name}
-                      </SelectItem>
-                    ))}
-                    <div className="my-1 h-px bg-[var(--separator)]" />
-                  </>
-                )}
-                <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
-                  Default
-                </div>
-                {EXPENSE_CATEGORIES.map((cat) => (
-                    <SelectItem key={cat.value} value={cat.value}>
-                      {cat.emoji} {cat.label}
-                    </SelectItem>
-                  ))}
+                {categoryOptions.map((cat) => (
+                  <SelectItem key={cat.value} value={cat.value}>
+                    {cat.emoji} {cat.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

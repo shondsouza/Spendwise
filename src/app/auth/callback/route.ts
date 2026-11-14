@@ -21,7 +21,14 @@ export async function GET(request: Request) {
     );
   }
 
+  // Provider errors (e.g. the user cancelled on Google's consent screen)
+  const providerError =
+    requestUrl.searchParams.get("error_description") || requestUrl.searchParams.get("error");
+
   return NextResponse.redirect(
-    new URL("/auth/login?error=auth_callback_failed", requestUrl.origin)
+    new URL(
+      `/auth/login?error=${encodeURIComponent(providerError || "auth_callback_failed")}`,
+      requestUrl.origin
+    )
   );
 }

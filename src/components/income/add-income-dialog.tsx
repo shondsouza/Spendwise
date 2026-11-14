@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Pencil, Plus } from "lucide-react";
-import { INCOME_CATEGORIES } from "@/lib/constants/config";
+import { buildCategoryOptions, resolveCategoryValue } from "@/lib/utils/category-options";
 import { addIncome, updateIncome } from "@/app/actions/income.actions";
 import { getCategories } from "@/app/actions/category.actions";
 import { toast } from "sonner";
@@ -48,7 +48,7 @@ const emptyForm = {
 export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddIncomeDialogProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [customCategories, setCustomCategories] = useState<Category[]>([]);
+  const [savedCategories, setSavedCategories] = useState<Category[]>([]);
   const isEditing = !!income;
   const [formData, setFormData] = useState(emptyForm);
   const guestData = useGuestData();
@@ -73,18 +73,18 @@ export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddInco
     }
   }, [open, income]);
 
-  // Fetch custom categories when dialog opens
+  // Fetch the user's categories (custom ones and renamed/removed defaults) when the dialog opens
   useEffect(() => {
     if (open) {
       const fetchCategories = async () => {
         try {
           if (isGuest) {
-            setCustomCategories(guestData.categories.filter((cat) => cat.type === "income" || cat.type === "both"));
+            setSavedCategories(guestData.categories);
             return;
           }
           const result = await getCategories();
           if (result.data) {
-            setCustomCategories(result.data.filter(cat => cat.type === "income" || cat.type === "both"));
+            setSavedCategories(result.data);
           }
         } catch {
           // Ignore errors, just use default categories
@@ -93,6 +93,8 @@ export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddInco
       fetchCategories();
     }
   }, [open]);
+
+  const categoryOptions = buildCategoryOptions("income", savedCategories);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,34 +212,18 @@ export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddInco
           <div className="space-y-2">
             <Label htmlFor="category">Category</Label>
             <Select
-              value={formData.category}
+              value={resolveCategoryValue(categoryOptions, formData.category)}
               onValueChange={(value) => setFormData({ ...formData, category: value })}
             >
               <SelectTrigger id="category" disabled={loading}>
                 <SelectValue placeholder="Select a category" />
               </SelectTrigger>
               <SelectContent>
-                {customCategories.length > 0 && (
-                  <>
-                    <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
-                      Custom
-                    </div>
-                    {customCategories.map((cat) => (
-                      <SelectItem key={cat.id} value={cat.name}>
-                        {cat.emoji} {cat.name}
-                      </SelectItem>
-                    ))}
-                    <div className="my-1 h-px bg-[var(--separator)]" />
-                  </>
-                )}
-                <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
-                  Default
-                </div>
-                {INCOME_CATEGORIES.map((cat) => (
-                    <SelectItem key={cat.value} value={cat.value}>
-                      {cat.emoji} {cat.label}
-                    </SelectItem>
-                  ))}
+                {categoryOptions.map((cat) => (
+                  <SelectItem key={cat.value} value={cat.value}>
+                    {cat.emoji} {cat.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

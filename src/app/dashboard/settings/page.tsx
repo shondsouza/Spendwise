@@ -1,14 +1,40 @@
 "use client";
 
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import { format } from "date-fns";
 import type { User } from "@supabase/supabase-js";
+import { toast } from "sonner";
+import {
+  AlertTriangle,
+  BadgeCheck,
+  Bell,
+  Check,
+  Cloud,
+  Database,
+  Download,
+  FileJson,
+  FileSpreadsheet,
+  Gauge,
+  HardDrive,
+  KeyRound,
+  Loader2,
+  LogOut,
+  Monitor,
+  Moon,
+  Palette,
+  RotateCcw,
+  SlidersHorizontal,
+  Sun,
+  Trash2,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 
 import { PageHeader } from "@/components/shared/page-header";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -16,38 +42,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  ConfirmActionDialog,
+  SegmentedControl,
+  SettingSwitch,
+  SettingsNav,
+  SettingsRow,
+  SettingsSection,
+  type NavSection,
+} from "@/components/settings/settings-ui";
 import { createClient } from "@/lib/supabase/client";
-import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { toast } from "sonner";
-import {
-  AlertCircle,
-  BadgeCheck,
-  Bell,
-  ChevronDown,
-  Database,
-  Download,
-  Eye,
-  EyeOff,
-  FileJson,
-  Gauge,
-  LockKeyhole,
-  LogOut,
-  Mail,
-  Moon,
-  Palette,
-  RotateCcw,
-  Shield,
-  SlidersHorizontal,
-  UserRound,
-  Vibrate,
-} from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  checkDatabaseSize,
-  formatDatabaseSize,
-  SUPABASE_FREE_TIER_BYTES,
-  SUPABASE_STORAGE_WARNING_BYTES,
-} from "@/lib/utils/db-health";
 import { useGuestData } from "@/lib/guest-data";
 import { PAYMENT_METHODS } from "@/lib/constants/config";
 import {
@@ -55,841 +59,746 @@ import {
   CURRENCIES,
   DATE_FORMATS,
   DEFAULT_PREFERENCES,
+  getDatePattern,
   getPreferences,
-  normalizePaymentMethod,
   savePreferences,
   subscribePreferences,
-  type DateFormatId,
+  updatePreferences,
+  type AppPreferences,
 } from "@/lib/preferences";
 import { formatCurrency } from "@/lib/utils/currency";
+import {
+  checkDatabaseSize,
+  formatDatabaseSize,
+  SUPABASE_FREE_TIER_BYTES,
+  SUPABASE_STORAGE_WARNING_BYTES,
+} from "@/lib/utils/db-health";
+import {
+  countRecords,
+  downloadJsonBackup,
+  downloadTransactionsCsv,
+  fetchBackup,
+} from "@/lib/data-export";
+import { clearAllData, deleteAccount } from "@/app/actions/account.actions";
+import { cn } from "@/lib/utils/cn";
 
-function SettingSwitch({
-  checked,
-  label,
-  onCheckedChange,
-}: {
-  checked: boolean;
-  label: string;
-  onCheckedChange: (checked: boolean) => void;
-}) {
+type SaveState = "idle" | "saving" | "saved" | "error";
+type ThemeChoice = "light" | "dark" | "system";
+
+const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: LucideIcon }[] = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "Auto", icon: Monitor },
+];
+
+const SECTIONS = [
+  { id: "account", label: "Account", icon: UserRound },
+  { id: "general", label: "General", icon: SlidersHorizontal },
+  { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "budget-alerts", label: "Budget alerts", icon: Bell },
+  { id: "behavior", label: "Behavior", icon: Gauge },
+  { id: "data", label: "Your data", icon: Database },
+  { id: "danger", label: "Danger zone", icon: AlertTriangle, danger: true },
+] as const satisfies readonly NavSection[];
+
+type SectionId = (typeof SECTIONS)[number]["id"];
+
+function isSectionId(value: string): value is SectionId {
+  return SECTIONS.some((section) => section.id === value);
+}
+
+const PROVIDER_LABELS: Record<string, string> = {
+  google: "Google",
+  email: "Email",
+  github: "GitHub",
+  apple: "Apple",
+};
+
+function getDisplayName(user: User | null) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onCheckedChange(!checked)}
-      className={`relative h-8 w-[52px] flex-none rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)] ${
-        checked ? "bg-[var(--apple-blue)]" : "bg-[rgba(120,120,128,0.28)]"
-      }`}
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    user?.email?.split("@")[0] ||
+    ""
+  );
+}
+
+function SaveIndicator({ state }: { state: SaveState }) {
+  if (state === "idle") return null;
+  const content = {
+    saving: { icon: <Loader2 className="h-3.5 w-3.5 animate-spin" />, text: "Saving…", tone: "text-[var(--text-secondary)]" },
+    saved: { icon: <Check className="h-3.5 w-3.5" />, text: "All changes saved", tone: "text-[var(--apple-green)]" },
+    error: { icon: <AlertTriangle className="h-3.5 w-3.5" />, text: "Couldn't sync — saved on this device", tone: "text-[var(--apple-orange)]" },
+  }[state];
+  return (
+    <span
+      role="status"
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full bg-[rgba(120,120,128,0.1)] px-3 py-1.5 text-[12px] font-semibold",
+        content.tone
+      )}
     >
-      <span
-        className="absolute top-1 h-6 w-6 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.2)] transition-all duration-200"
-        style={{ left: checked ? "calc(100% - 28px)" : "4px" }}
-      />
-    </button>
+      {content.icon}
+      {content.text}
+    </span>
+  );
+}
+
+function SettingsSkeleton() {
+  return (
+    <div className="page-enter" aria-busy="true" aria-label="Loading settings">
+      <PageHeader title="Settings" description="Your account, preferences, and data" />
+      <div className="max-w-5xl lg:grid lg:grid-cols-[190px_minmax(0,1fr)] lg:gap-10">
+        <div className="hidden space-y-2 lg:block">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="skeleton h-8 !rounded-[10px]" />
+          ))}
+        </div>
+        <div className="space-y-8">
+          <div className="skeleton h-[104px] !rounded-[24px]" />
+          {[3, 3, 4].map((rows, i) => (
+            <div key={i}>
+              <div className="skeleton mb-3 h-8 w-40 !rounded-[10px]" />
+              <div className="settings-group divide-y divide-[var(--separator)]">
+                {Array.from({ length: rows }).map((_, row) => (
+                  <div key={row} className="flex items-center justify-between gap-4 px-5 py-4">
+                    <div className="flex-1 space-y-2">
+                      <div className="skeleton h-3.5 w-1/3 !rounded" />
+                      <div className="skeleton h-3 w-1/2 !rounded" />
+                    </div>
+                    <div className="skeleton h-[31px] w-[51px] !rounded-full" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
 export default function SettingsPage() {
+  const router = useRouter();
+  const guestData = useGuestData();
+  const isGuest = guestData.isGuest;
+  const { theme, setTheme } = useTheme();
+  const prefs = useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
+
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  
-  // States
-  const [name, setName] = useState("");
-  const [currency, setCurrency] = useState("INR");
-  const [paymentMethod, setPaymentMethod] = useState("Cash");
-  const [dateFormat, setDateFormat] = useState<DateFormatId>("pretty");
-  const prefs = useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
-  const [newPassword, setNewPassword] = useState("");
-  const [showNewPassword, setShowNewPassword] = useState(false);
   const [databaseSize, setDatabaseSize] = useState<number | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
-  // Loading states
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [savingPrefs, setSavingPrefs] = useState(false);
-  const [changingPassword, setChangingPassword] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [exportingJson, setExportingJson] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const [clearingData, setClearingData] = useState(false);
+  const [name, setName] = useState("");
+  const [savingName, setSavingName] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const pendingSaves = useRef(0);
+  const syncQueue = useRef<Promise<void>>(Promise.resolve());
+
+  const [exporting, setExporting] = useState<"csv" | "json" | null>(null);
+  const [signingOut, setSigningOut] = useState<"local" | "global" | null>(null);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [showDangerZone, setShowDangerZone] = useState(false);
-  const guestData = useGuestData();
+  const [activeSection, setActiveSection] = useState<SectionId>("account");
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  const router = useRouter();
+  // Open the section named in the URL hash, e.g. /dashboard/settings#appearance
+  useEffect(() => {
+    const fromHash = window.location.hash.slice(1);
+    if (isSectionId(fromHash)) setActiveSection(fromHash);
+  }, []);
+
+  const selectSection = (id: SectionId) => {
+    setActiveSection(id);
+    window.history.replaceState(null, "", `#${id}`);
+    const top = panelRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) panelRef.current?.scrollIntoView({ block: "start" });
+  };
 
   useEffect(() => {
-    const getUser = async () => {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        setUser(user);
-        setName(
-          user.user_metadata?.full_name ||
-            user.user_metadata?.name ||
-            user.email?.split("@")[0] ||
-            ""
-        );
-        setCurrency(user.user_metadata?.currency || getPreferences().currency || "INR");
-        setPaymentMethod(normalizePaymentMethod(user.user_metadata?.paymentMethod || getPreferences().paymentMethod));
-        setDateFormat(
-          DATE_FORMATS.some((item) => item.value === user.user_metadata?.dateFormat)
-            ? user.user_metadata.dateFormat
-            : getPreferences().dateFormat
-        );
-      }
+    let cancelled = false;
+    const supabase = createClient();
 
-      const size = guestData.isGuest ? null : await checkDatabaseSize(supabase);
-      setDatabaseSize(size);
+    supabase.auth.getUser().then(({ data }) => {
+      if (cancelled) return;
+      setUser(data.user);
+      setName(getDisplayName(data.user));
       setLoading(false);
-    };
+    });
 
-    getUser();
-  }, [guestData.isGuest]);
-
-  const handleSaveProfile = async () => {
-    if (!user) return;
-    setSavingProfile(true);
-
-    try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.updateUser({
-        data: { full_name: name.trim(), name: name.trim() },
+    if (!isGuest) {
+      checkDatabaseSize(supabase).then((size) => {
+        if (!cancelled) setDatabaseSize(size);
       });
-
-      if (error) {
-        toast.error(error.message);
-      } else {
-        toast.success("Profile updated successfully!");
-        const { data: { user: updatedUser } } = await supabase.auth.getUser();
-        if (updatedUser) setUser(updatedUser);
-      }
-    } catch (err) {
-      console.error("Error updating profile:", err);
-      toast.error("Failed to update profile");
-    } finally {
-      setSavingProfile(false);
     }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isGuest]);
+
+  /** Applies a preference instantly, then syncs to the account in order so a slow request can't overwrite a newer one. */
+  const updatePref = (partial: Partial<AppPreferences>) => {
+    updatePreferences(partial);
+    pendingSaves.current += 1;
+    setSaveState("saving");
+    syncQueue.current = syncQueue.current
+      .then(() => savePreferences({}))
+      .then(
+        () => {
+          pendingSaves.current -= 1;
+          if (pendingSaves.current === 0) setSaveState("saved");
+        },
+        (err: unknown) => {
+          pendingSaves.current -= 1;
+          setSaveState("error");
+          toast.error(err instanceof Error ? err.message : "Couldn't sync your settings");
+        }
+      );
   };
 
-  const handleSavePreferences = async () => {
-    if (!user) return;
-    setSavingPrefs(true);
-    try {
-      await savePreferences({ currency: currency as (typeof CURRENCIES)[number]["code"], paymentMethod, dateFormat });
-      toast.success("Preferences updated successfully");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save preferences");
-    } finally {
-      setSavingPrefs(false);
-    }
-  };
+  const savedName = getDisplayName(user);
+  const trimmedName = name.trim();
+  const nameDirty = trimmedName !== savedName && trimmedName.length > 0;
 
-  const handleChangePassword = async () => {
-    if (!newPassword || newPassword.length < 6) {
-      toast.error("Password must be at least 6 characters");
-      return;
-    }
-    setChangingPassword(true);
+  const handleSaveName = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!nameDirty) return;
+    setSavingName(true);
     try {
       const supabase = createClient();
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
+      const { data, error } = await supabase.auth.updateUser({
+        data: { full_name: trimmedName, name: trimmedName },
       });
       if (error) throw error;
-      toast.success("Password updated successfully");
-      setNewPassword("");
+      if (data.user) setUser(data.user);
+      setName(trimmedName);
+      toast.success("Name updated");
+      router.refresh(); // The sidebar reads the name on the server.
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update password");
+      toast.error(err instanceof Error ? err.message : "Couldn't update your name");
     } finally {
-      setChangingPassword(false);
+      setSavingName(false);
     }
   };
 
-  const handleExportData = async () => {
-    setExporting(true);
+  const handleExport = async (kind: "csv" | "json") => {
+    setExporting(kind);
     try {
-      const supabase = createClient();
-      const [{ data: expenses }, { data: incomes }] = guestData.isGuest
-        ? [{ data: guestData.expenses }, { data: guestData.income }]
-        : await Promise.all([supabase.from("expenses").select("*"), supabase.from("income").select("*")]);
-      
-      const allData = [
-        ...(expenses || []).map(e => ({ ...e, record_type: 'expense' })),
-        ...(incomes || []).map(i => ({ ...i, record_type: 'income' }))
-      ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
-      if (allData.length === 0) {
-        toast.info("No data to export");
-        return;
+      const backup = await fetchBackup(isGuest ? guestData : null);
+      if (kind === "csv") {
+        const rows = downloadTransactionsCsv(backup);
+        if (rows === 0) toast.info("No transactions to export yet");
+        else toast.success(`Exported ${rows} transaction${rows === 1 ? "" : "s"}`);
+      } else {
+        if (countRecords(backup) === 0) {
+          toast.info("Nothing to back up yet");
+          return;
+        }
+        downloadJsonBackup(backup);
+        toast.success("Backup downloaded");
       }
-
-      const headers = ["date", "record_type", "title", "amount", "category", "payment_method", "description"];
-      const csvContent = [
-        headers.join(","),
-        ...allData.map(row => 
-          headers.map(header => `"${(row[header] || '').toString().replace(/"/g, '""')}"`).join(",")
-        )
-      ].join("\n");
-
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.setAttribute("href", url);
-      link.setAttribute("download", `spendwise_export_${new Date().toISOString().split('T')[0]}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      toast.success("Data exported successfully");
     } catch (err) {
-      console.error("Export error:", err);
-      toast.error("Failed to export data");
+      console.error("Export failed:", err);
+      toast.error("Export failed. Please try again.");
     } finally {
-      setExporting(false);
-    }
-  };
-
-  const handleExportJson = async () => {
-    setExportingJson(true);
-    try {
-      const supabase = createClient();
-      let expenses = guestData.expenses;
-      let income = guestData.income;
-      let budgets = guestData.budgets;
-      let categories = guestData.categories;
-      if (!guestData.isGuest) {
-        const [expenseResult, incomeResult, budgetResult, categoryResult] = await Promise.all([
-          supabase.from("expenses").select("*"),
-          supabase.from("income").select("*"),
-          supabase.from("budgets").select("*"),
-          supabase.from("categories").select("*"),
-        ]);
-        const failed = [expenseResult, incomeResult, budgetResult, categoryResult].find((result) => result.error);
-        if (failed?.error) throw failed.error;
-        expenses = expenseResult.data ?? [];
-        income = incomeResult.data ?? [];
-        budgets = budgetResult.data ?? [];
-        categories = categoryResult.data ?? [];
-      }
-
-      const total = expenses.length + income.length + budgets.length + categories.length;
-      if (total === 0) {
-        toast.info("No data to export");
-        return;
-      }
-
-      const payload = {
-        exported_at: new Date().toISOString(),
-        expenses,
-        income,
-        budgets,
-        categories,
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `spendwise_backup_${new Date().toISOString().split("T")[0]}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      toast.success("Backup downloaded");
-    } catch (err) {
-      console.error("JSON export error:", err);
-      toast.error("Failed to export backup");
-    } finally {
-      setExportingJson(false);
-    }
-  };
-
-  const handleToggle = async (partial: Parameters<typeof savePreferences>[0]) => {
-    try {
-      await savePreferences(partial);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save setting");
+      setExporting(null);
     }
   };
 
   const handleReplayTour = () => {
     window.localStorage.removeItem("spendwise-guide-shown");
     window.dispatchEvent(new Event("spendwise-replay-tour"));
-    toast.success("Tour started");
   };
 
-  const handleSignOut = async () => {
-    setSigningOut(true);
+  const handleSignOut = async (scope: "local" | "global") => {
+    setSigningOut(scope);
     try {
       const supabase = createClient();
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut({ scope });
+      if (error) throw error;
       router.push("/auth/login");
     } catch {
-      toast.error("Failed to sign out");
-      setSigningOut(false);
+      toast.error("Couldn't sign out. Please try again.");
+      setSigningOut(null);
     }
   };
 
   const handleClearData = async () => {
-    if (!user) return;
-    if (!confirm("Are you sure? This will permanently delete ALL your transactions and budgets. Your account will remain.")) {
-      return;
-    }
-    setClearingData(true);
+    setClearing(true);
     try {
-      if (guestData.isGuest) {
+      if (isGuest) {
         guestData.deleteAll();
       } else {
-        const supabase = createClient();
-        await Promise.all([
-          supabase.from("expenses").delete().eq("user_id", user.id),
-          supabase.from("income").delete().eq("user_id", user.id),
-          supabase.from("budgets").delete().eq("user_id", user.id),
-        ]);
+        const { error } = await clearAllData();
+        if (error) throw new Error(error);
       }
-      toast.success("All data cleared successfully");
+      toast.success("All data cleared");
+      setClearOpen(false);
+      router.refresh();
     } catch (err) {
-      console.error("Clear data error:", err);
-      toast.error("Failed to clear data");
+      toast.error(err instanceof Error ? err.message : "Couldn't clear your data");
     } finally {
-      setClearingData(false);
+      setClearing(false);
     }
   };
 
   const handleDeleteAccount = async () => {
-    if (!user) {
-      toast.error("No active user found");
-      return;
-    }
-    if (!confirm("Are you sure? This will permanently delete all your data and cannot be undone.")) {
-      return;
-    }
     setDeleting(true);
     try {
-      const supabase = createClient();
-      await supabase.auth.admin.deleteUser(user.id);
-      toast.success("Account deleted successfully");
-      router.push("/auth/login");
-    } catch {
-      toast.error("Failed to delete account (Requires Admin API Key). Consider soft clearing data instead.");
-    } finally {
+      const { error } = await deleteAccount();
+      if (error) throw new Error(error);
+      toast.success("Your account has been deleted");
+      router.replace("/auth/login");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't delete your account");
       setDeleting(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="settings-page page-enter">
-        <PageHeader title="⚙️ Settings" description="Manage your account preferences" />
-        <div className="max-w-2xl space-y-6">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="apple-card h-40 animate-pulse bg-[var(--bg-secondary)]" />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <SettingsSkeleton />;
 
+  const displayName = savedName || (isGuest ? "Guest" : "SpendWise member");
+  const avatarUrl: string | undefined = user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
+  const provider = user?.app_metadata?.provider as string | undefined;
+  const providerLabel = provider ? PROVIDER_LABELS[provider] ?? provider : "Email";
+  const memberSince = user?.created_at ? format(new Date(user.created_at), "MMM yyyy") : null;
+  const lastSignIn = user?.last_sign_in_at ? format(new Date(user.last_sign_in_at), "d MMM yyyy, h:mm a") : null;
   const isStorageNearLimit = databaseSize !== null && databaseSize > SUPABASE_STORAGE_WARNING_BYTES;
-  const displayName = name || user?.email?.split("@")[0] || "SpendWise member";
-  const accountInitial = displayName.trim().charAt(0).toUpperCase();
-  const memberSince = user?.created_at
-    ? new Intl.DateTimeFormat("en", { month: "short", year: "numeric" }).format(new Date(user.created_at))
-    : null;
+  const storagePercent = databaseSize !== null ? Math.min((databaseSize / SUPABASE_FREE_TIER_BYTES) * 100, 100) : 0;
+  const currencyOption = CURRENCIES.find((item) => item.code === prefs.currency) ?? CURRENCIES[0];
+  const paymentLabel = PAYMENT_METHODS.find((item) => item.value === prefs.paymentMethod)?.label ?? prefs.paymentMethod;
+  const currentTheme = (theme as ThemeChoice | undefined) ?? "system";
 
   return (
     <div className="page-enter">
       <PageHeader
-        title="Profile & Settings"
-        description="Manage your account, preferences, and data in one place"
+        title="Settings"
+        description="Your account, preferences, and data"
+        action={<SaveIndicator state={saveState} />}
       />
 
-      <div className="max-w-4xl space-y-6">
-        <section className="settings-hero relative overflow-hidden rounded-[28px] border p-5 sm:p-6">
-          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-[rgba(0,122,255,0.13)] blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-16 left-1/3 h-32 w-32 rounded-full bg-[rgba(175,82,222,0.08)] blur-3xl" />
-          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-4">
-              <div
-                className="flex h-16 w-16 flex-none items-center justify-center rounded-[22px] text-[25px] font-extrabold text-white shadow-[0_10px_22px_rgba(0,122,255,0.25)]"
-                style={{ background: "var(--gradient-blue)" }}
-              >
-                {accountInitial}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h2 className="truncate text-[21px] font-extrabold tracking-[-0.5px] text-[var(--text-primary)]">{displayName}</h2>
-                  {user?.email_confirmed_at && <BadgeCheck className="h-4 w-4 flex-none text-[var(--apple-blue)]" aria-label="Verified account" />}
-                </div>
-                <p className="mt-1 flex items-center gap-1.5 truncate text-[13px] text-[var(--text-secondary)]"><Mail className="h-3.5 w-3.5 flex-none" />{user?.email}</p>
-                {memberSince && <p className="mt-1 text-[11px] font-medium text-[var(--text-tertiary)]">Member since {memberSince}</p>}
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:min-w-[210px]">
-              <div className="rounded-2xl border border-[rgba(0,122,255,0.12)] bg-[rgba(0,122,255,0.06)] px-3 py-2.5">
-                <p className="text-[10px] font-bold uppercase tracking-[0.45px] text-[var(--apple-blue)]">Currency</p>
-                <p className="mt-0.5 text-[15px] font-bold text-[var(--text-primary)]">{currency}</p>
-              </div>
-              <div className="rounded-2xl border border-[rgba(52,199,89,0.12)] bg-[rgba(52,199,89,0.06)] px-3 py-2.5">
-                <p className="text-[10px] font-bold uppercase tracking-[0.45px] text-[var(--apple-green)]">Default pay</p>
-                <p className="mt-0.5 truncate text-[15px] font-bold capitalize text-[var(--text-primary)]">{paymentMethod}</p>
-              </div>
-            </div>
+      <div className="max-w-5xl lg:grid lg:grid-cols-[190px_minmax(0,1fr)] lg:gap-10">
+        <aside className="hidden lg:block">
+          <SettingsNav sections={SECTIONS} active={activeSection} onSelect={selectSection} />
+        </aside>
+
+        <div className="min-w-0">
+          <div className="sticky top-0 z-20 -mx-4 mb-5 bg-[color-mix(in_srgb,var(--bg-primary)_86%,transparent)] px-4 py-2.5 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:hidden">
+            <SettingsNav sections={SECTIONS} active={activeSection} onSelect={selectSection} orientation="horizontal" />
           </div>
-        </section>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-        
-        {/* Profile Section */}
-        <Card className="settings-card">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(0,122,255,0.1)]"><UserRound className="h-4 w-4 text-[var(--apple-blue)]" /></span>Profile</CardTitle>
-            <CardDescription>Your account information</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={user?.email || ""}
-                disabled
-                className="opacity-60"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="name">Display Name</Label>
-              <Input
-                id="name"
-                type="text"
-                placeholder="Your name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-
-            <Button onClick={handleSaveProfile} disabled={savingProfile}>
-              {savingProfile ? "Saving..." : "Save Profile"}
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* Preferences Section */}
-        <Card className="settings-card">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(175,82,222,0.1)]"><Palette className="h-4 w-4 text-[var(--apple-purple)]" /></span>Preferences</CardTitle>
-            <CardDescription>Customize your experience</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="currency">Currency</Label>
-              <Select value={currency} onValueChange={setCurrency}>
-                <SelectTrigger id="currency">
-                  <SelectValue placeholder="Select currency" />
-                </SelectTrigger>
-                <SelectContent>
-                  {CURRENCIES.map((item) => (
-                    <SelectItem key={item.code} value={item.code}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="payment_method">Default Payment Method</Label>
-              <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                <SelectTrigger id="payment_method">
-                  <SelectValue placeholder="Select payment method" />
-                </SelectTrigger>
-                <SelectContent>
-                  {PAYMENT_METHODS.map((method) => (
-                    <SelectItem key={method.value} value={method.value}>
-                      {method.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="date_format">Date format</Label>
-              <Select value={dateFormat} onValueChange={(value) => setDateFormat(value as DateFormatId)}>
-                <SelectTrigger id="date_format">
-                  <SelectValue placeholder="Select date format" />
-                </SelectTrigger>
-                <SelectContent>
-                  {DATE_FORMATS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <Button onClick={handleSavePreferences} disabled={savingPrefs}>
-              {savingPrefs ? "Saving..." : "Save Preferences"}
-            </Button>
-          </CardContent>
-        </Card>
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-        {/* Security Section */}
-        <Card className="settings-card">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Shield className="h-5 w-5 text-[var(--apple-blue)]" />
-              Security
-            </CardTitle>
-            <CardDescription>Update your password</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="newPassword">New Password</Label>
-              <div className="relative">
-                <Input
-                  id="newPassword"
-                  type={showNewPassword ? "text" : "password"}
-                  placeholder="••••••••"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="pl-10 pr-10"
-                />
-                <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-tertiary)]" />
-                <button
-                  type="button"
-                  aria-label={showNewPassword ? "Hide password" : "Show password"}
-                  onClick={() => setShowNewPassword((visible) => !visible)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)]"
-                >
-                  {showNewPassword ? (
-                    <EyeOff className="h-4 w-4" />
+          <div
+            ref={panelRef}
+            key={activeSection}
+            id="settings-panel"
+            role="tabpanel"
+            aria-labelledby={`settings-tab-${activeSection}`}
+            className="page-enter scroll-mt-20 space-y-8 pb-6"
+          >
+            {activeSection === "account" && (
+              <>
+            {/* Profile summary */}
+            <div className="settings-hero relative overflow-hidden rounded-[24px] border p-4 sm:p-5">
+              <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-[rgba(0,122,255,0.13)] blur-3xl" />
+              <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-4">
+                  {avatarUrl && !avatarFailed ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- remote avatar from the auth provider
+                    <img
+                      src={avatarUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarFailed(true)}
+                      className="h-16 w-16 flex-none rounded-[20px] object-cover shadow-[0_8px_20px_rgba(0,0,0,0.12)]"
+                    />
                   ) : (
-                    <Eye className="h-4 w-4" />
+                    <div
+                      className="flex h-16 w-16 flex-none items-center justify-center rounded-[20px] text-[25px] font-extrabold text-white shadow-[0_10px_22px_rgba(0,122,255,0.25)]"
+                      style={{ background: "var(--gradient-blue)" }}
+                      aria-hidden="true"
+                    >
+                      {displayName.charAt(0).toUpperCase()}
+                    </div>
                   )}
-                </button>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-[20px] font-extrabold tracking-[-0.5px] text-[var(--text-primary)]">
+                        {displayName}
+                      </p>
+                      {user?.email_confirmed_at && (
+                        <BadgeCheck className="h-4 w-4 flex-none text-[var(--apple-blue)]" aria-label="Verified account" />
+                      )}
+                    </div>
+                    <p className="truncate text-[13px] text-[var(--text-secondary)]">
+                      {isGuest ? "Exploring as a guest" : user?.email}
+                    </p>
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-tertiary)]">
+                      {isGuest ? <HardDrive className="h-3.5 w-3.5" /> : <Cloud className="h-3.5 w-3.5" />}
+                      {isGuest ? "Settings and data stay in this browser" : `Settings sync to your account${memberSince ? ` · Member since ${memberSince}` : ""}`}
+                    </p>
+                  </div>
+                </div>
+                <dl className="grid grid-cols-2 gap-2.5 sm:min-w-[220px]">
+                  <div className="rounded-2xl border border-[rgba(0,122,255,0.12)] bg-[rgba(0,122,255,0.06)] px-3 py-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-[0.45px] text-[var(--apple-blue)]">Currency</dt>
+                    <dd className="mt-0.5 text-[15px] font-bold text-[var(--text-primary)]">{currencyOption.code}</dd>
+                  </div>
+                  <div className="rounded-2xl border border-[rgba(52,199,89,0.12)] bg-[rgba(52,199,89,0.06)] px-3 py-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-[0.45px] text-[var(--apple-green)]">Default pay</dt>
+                    <dd className="mt-0.5 truncate text-[15px] font-bold text-[var(--text-primary)]">{prefs.paymentMethod}</dd>
+                  </div>
+                </dl>
               </div>
             </div>
-            <Button onClick={handleChangePassword} disabled={changingPassword || !newPassword}>
-              {changingPassword ? "Updating..." : "Update Password"}
-            </Button>
-          </CardContent>
-        </Card>
 
-        {/* Data Management Section */}
-        <Card className="settings-card">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Download className="h-5 w-5 text-[var(--apple-green)]" />
-              Data Management
-            </CardTitle>
-            <CardDescription>Export your financial data</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-[14px] text-[var(--text-secondary)]">
-              Download expenses and income as a spreadsheet, or a JSON backup that also includes budgets and categories.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={handleExportData} disabled={exporting || exportingJson}>
-                <Download className="mr-2 h-4 w-4" />
-                {exporting ? "Exporting..." : "Export CSV"}
-              </Button>
-              <Button variant="outline" onClick={handleExportJson} disabled={exporting || exportingJson}>
-                <FileJson className="mr-2 h-4 w-4" />
-                {exportingJson ? "Exporting..." : "Export JSON"}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-        {/* Database Health Section */}
-        <Card className="settings-card">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(90,200,250,0.12)]"><Database className="h-4 w-4 text-[var(--apple-teal)]" /></span>Database Health</CardTitle>
-            <CardDescription>Supabase free tier storage usage</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {databaseSize === null ? (
-              <p className="text-[13px] text-[var(--text-secondary)]">
-                Run `supabase/schema.sql` in Supabase SQL Editor to enable the health check.
-              </p>
-            ) : (
-              <>
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="text-[var(--text-secondary)]">Current usage</span>
-                  <span className="font-mono tabular-nums font-semibold">
-                    {formatDatabaseSize(databaseSize)} /{" "}
-                    {formatDatabaseSize(SUPABASE_FREE_TIER_BYTES)}
-                  </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[rgba(120,120,128,0.12)]">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      isStorageNearLimit ? "bg-[var(--apple-orange)]" : "bg-[var(--apple-green)]"
-                    }`}
-                    style={{ width: `${Math.min((databaseSize / SUPABASE_FREE_TIER_BYTES) * 100, 100)}%` }}
+            {/* Account */}
+            <SettingsSection
+              id="account"
+              icon={UserRound}
+              tone="var(--apple-blue)"
+              title="Account"
+              description={isGuest ? "You're using SpendWise without an account" : "Your profile and sign-in"}
+            >
+              {isGuest ? (
+                <>
+                  <SettingsRow
+                    icon={HardDrive}
+                    title="Guest mode"
+                    description="Everything you add is saved in this browser only. Download a backup before clearing browser data or switching devices."
                   />
-                </div>
-                {isStorageNearLimit && (
-                  <Alert>
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>
-                      Storage is above 400 MB. Export old data and delete records you no longer
-                      need to stay under the Supabase free tier limit.
-                    </AlertDescription>
-                  </Alert>
-                )}
+                  <SettingsRow icon={LogOut} title="Leave guest mode" description="Return to the sign-in screen">
+                    <Button variant="outline" size="sm" onClick={() => handleSignOut("local")} disabled={signingOut !== null}>
+                      {signingOut ? "Leaving…" : "Leave"}
+                    </Button>
+                  </SettingsRow>
+                </>
+              ) : (
+                <>
+                  <form onSubmit={handleSaveName}>
+                    <SettingsRow title="Display name" htmlFor="display-name" description="Shown in the sidebar and greetings" stackOnMobile>
+                      <Input
+                        id="display-name"
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        placeholder="Your name"
+                        maxLength={60}
+                        autoComplete="name"
+                        className="min-h-10 py-2 sm:w-[220px]"
+                      />
+                      <Button type="submit" size="sm" disabled={!nameDirty || savingName} className="flex-none">
+                        {savingName ? "Saving…" : "Save"}
+                      </Button>
+                    </SettingsRow>
+                  </form>
+                  <SettingsRow
+                    title="Email"
+                    description={user?.email_confirmed_at ? "Verified" : "Not verified yet"}
+                  >
+                    <span className="max-w-[180px] truncate text-[14px] text-[var(--text-secondary)] sm:max-w-[260px]">{user?.email}</span>
+                  </SettingsRow>
+                  <SettingsRow
+                    icon={KeyRound}
+                    title={provider === "email" ? "Signed in with an email code" : `Signed in with ${providerLabel}`}
+                    description={lastSignIn ? `Last sign-in ${lastSignIn}` : undefined}
+                  />
+                  <SettingsRow title="Sign out" description="Sign out here, or on every device where you're signed in" stackOnMobile>
+                    <Button variant="outline" size="sm" onClick={() => handleSignOut("local")} disabled={signingOut !== null} className="flex-1 sm:flex-none">
+                      <LogOut className="mr-1.5 h-4 w-4" />
+                      {signingOut === "local" ? "Signing out…" : "Sign out"}
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => handleSignOut("global")} disabled={signingOut !== null} className="flex-1 sm:flex-none">
+                      {signingOut === "global" ? "Signing out…" : "All devices"}
+                    </Button>
+                  </SettingsRow>
+                </>
+              )}
+            </SettingsSection>
               </>
             )}
-          </CardContent>
-        </Card>
-
-        {/* Theme Section */}
-        <Card className="settings-card">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(88,86,214,0.1)]"><Moon className="h-4 w-4 text-[var(--apple-indigo)]" /></span>Appearance</CardTitle>
-            <CardDescription>Choose your preferred theme</CardDescription>
-          </CardHeader>
-          <CardContent className="flex items-center justify-between">
-            <div>
-              <p className="text-[15px] font-medium text-[var(--text-primary)]">Dark Mode</p>
-              <p className="text-[13px] text-[var(--text-secondary)]">
-                Choose between light and dark theme
-              </p>
-            </div>
-            <ThemeToggle />
-          </CardContent>
-        </Card>
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card className="settings-card">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(255,149,0,0.12)]">
-                  <SlidersHorizontal className="h-4 w-4 text-[var(--apple-orange)]" />
-                </span>
-                Display
-              </CardTitle>
-              <CardDescription>How amounts show up across SpendWise</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-[15px] font-medium text-[var(--text-primary)]">Hide amounts</p>
-                  <p className="text-[13px] text-[var(--text-secondary)]">Mask balances when someone is nearby</p>
-                </div>
-                <SettingSwitch
-                  label="Hide amounts"
-                  checked={prefs.hideAmounts}
-                  onCheckedChange={(checked) => handleToggle({ hideAmounts: checked })}
-                />
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-[15px] font-medium text-[var(--text-primary)]">Show decimals</p>
-                  <p className="text-[13px] text-[var(--text-secondary)]">Keep paise and cents visible</p>
-                </div>
-                <SettingSwitch
-                  label="Show decimals"
-                  checked={prefs.showDecimals}
-                  onCheckedChange={(checked) => handleToggle({ showDecimals: checked })}
-                />
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-[15px] font-medium text-[var(--text-primary)]">Compact numbers</p>
-                  <p className="text-[13px] text-[var(--text-secondary)]">Shorten large amounts, like ₹1.2L</p>
-                </div>
-                <SettingSwitch
-                  label="Compact numbers"
-                  checked={prefs.compactNumbers}
-                  onCheckedChange={(checked) => handleToggle({ compactNumbers: checked })}
-                />
-              </div>
-              <div className="rounded-2xl border border-[var(--separator)] bg-[rgba(120,120,128,0.05)] px-3 py-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-[0.4px] text-[var(--text-tertiary)]">Preview</p>
-                <p className="mt-1 font-mono text-[18px] font-bold text-[var(--text-primary)]">
-                  {formatCurrency(125430.5, {
-                    currency: currency as (typeof CURRENCIES)[number]["code"],
-                    hideAmounts: prefs.hideAmounts,
-                    showDecimals: prefs.showDecimals,
-                    compactNumbers: prefs.compactNumbers,
-                  })}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="settings-card">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(255,59,48,0.1)]">
-                  <Bell className="h-4 w-4 text-[var(--apple-red)]" />
-                </span>
-                Budget alerts
-              </CardTitle>
-              <CardDescription>Highlight a category as it approaches its limit</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-[15px] font-medium text-[var(--text-primary)]">Warn before overspending</p>
-                  <p className="text-[13px] text-[var(--text-secondary)]">Budgets turn amber at your chosen threshold</p>
-                </div>
-                <SettingSwitch
-                  label="Warn before overspending"
-                  checked={prefs.budgetAlerts}
-                  onCheckedChange={(checked) => handleToggle({ budgetAlerts: checked })}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="budget_alert">Alert when spending reaches</Label>
-                <Select
-                  value={String(prefs.budgetAlertPercent)}
-                  onValueChange={(value) => handleToggle({ budgetAlertPercent: Number(value) })}
-                  disabled={!prefs.budgetAlerts}
-                >
-                  <SelectTrigger id="budget_alert">
+            {activeSection === "general" && (
+              <>
+            {/* General */}
+            <SettingsSection
+              id="general"
+              icon={SlidersHorizontal}
+              tone="var(--apple-purple)"
+              title="General"
+              description="Defaults used when you add and view transactions"
+            >
+              <SettingsRow title="Currency" htmlFor="currency" description="Used for every amount in the app" stackOnMobile>
+                <Select value={prefs.currency} onValueChange={(value) => updatePref({ currency: value as AppPreferences["currency"] })}>
+                  <SelectTrigger id="currency" className="min-h-10 py-2 sm:w-[220px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {BUDGET_ALERT_PERCENTS.map((percent) => (
-                      <SelectItem key={percent} value={String(percent)}>
-                        {percent}% of the budget
+                    {CURRENCIES.map((item) => (
+                      <SelectItem key={item.code} value={item.code}>
+                        {item.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card className="settings-card">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(52,199,89,0.12)]">
-                <Gauge className="h-4 w-4 text-[var(--apple-green)]" />
-              </span>
-              App behavior
-            </CardTitle>
-            <CardDescription>Feedback, safety checks, and this session</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-[15px] font-medium text-[var(--text-primary)]">Ask before deleting</p>
-                <p className="text-[13px] text-[var(--text-secondary)]">Confirm when you remove a transaction, budget, or loan</p>
-              </div>
-              <SettingSwitch
-                label="Ask before deleting"
-                checked={prefs.confirmBeforeDelete}
-                onCheckedChange={(checked) => handleToggle({ confirmBeforeDelete: checked })}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-start gap-2">
-                <Vibrate className="mt-0.5 h-4 w-4 flex-none text-[var(--text-tertiary)]" />
-                <div>
-                  <p className="text-[15px] font-medium text-[var(--text-primary)]">Haptic feedback</p>
-                  <p className="text-[13px] text-[var(--text-secondary)]">Vibrate on supported phones</p>
+              </SettingsRow>
+              <SettingsRow title="Default payment method" htmlFor="payment-method" description="Pre-selected when you add an expense" stackOnMobile>
+                <Select value={prefs.paymentMethod} onValueChange={(value) => updatePref({ paymentMethod: value })}>
+                  <SelectTrigger id="payment-method" className="min-h-10 py-2 sm:w-[220px]">
+                    <SelectValue>{paymentLabel}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PAYMENT_METHODS.map((method) => (
+                      <SelectItem key={method.value} value={method.value}>
+                        {method.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </SettingsRow>
+              <SettingsRow title="Date format" htmlFor="date-format" description="How dates appear in lists and exports" stackOnMobile>
+                <Select value={prefs.dateFormat} onValueChange={(value) => updatePref({ dateFormat: value as AppPreferences["dateFormat"] })}>
+                  <SelectTrigger id="date-format" className="min-h-10 py-2 sm:w-[220px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DATE_FORMATS.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {format(new Date(), item.pattern)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </SettingsRow>
+            </SettingsSection>
+              </>
+            )}
+            {activeSection === "appearance" && (
+              <>
+            {/* Appearance */}
+            <SettingsSection
+              id="appearance"
+              icon={Palette}
+              tone="var(--apple-indigo)"
+              title="Appearance"
+              description="Theme and how amounts are shown"
+            >
+              <SettingsRow title="Theme" description="Auto follows your device setting" stackOnMobile>
+                <SegmentedControl label="Theme" value={currentTheme} options={THEME_OPTIONS} onChange={setTheme} />
+              </SettingsRow>
+              <SettingsRow title="Hide amounts" description="Mask balances when someone's looking over your shoulder">
+                <SettingSwitch label="Hide amounts" checked={prefs.hideAmounts} onCheckedChange={(checked) => updatePref({ hideAmounts: checked })} />
+              </SettingsRow>
+              <SettingsRow title="Show decimals" description="Keep paise and cents visible">
+                <SettingSwitch label="Show decimals" checked={prefs.showDecimals} onCheckedChange={(checked) => updatePref({ showDecimals: checked })} />
+              </SettingsRow>
+              <SettingsRow title="Compact numbers" description="Shorten large amounts, like ₹1.3L">
+                <SettingSwitch label="Compact numbers" checked={prefs.compactNumbers} onCheckedChange={(checked) => updatePref({ compactNumbers: checked })} />
+              </SettingsRow>
+              <SettingsRow title="Reduce motion" description="Turn off page and card animations">
+                <SettingSwitch label="Reduce motion" checked={prefs.reduceMotion} onCheckedChange={(checked) => updatePref({ reduceMotion: checked })} />
+              </SettingsRow>
+              <div className="flex items-center justify-between gap-4 bg-[rgba(120,120,128,0.05)] px-4 py-3.5 sm:px-5">
+                <p className="text-[11px] font-bold uppercase tracking-[0.5px] text-[var(--text-tertiary)]">Preview</p>
+                <div className="min-w-0 text-right" aria-live="polite">
+                  <p className="truncate font-mono text-[18px] font-bold tabular-nums text-[var(--text-primary)]">
+                    {formatCurrency(125430.5, prefs)}
+                  </p>
+                  <p className="text-[12px] text-[var(--text-secondary)]">{format(new Date(), getDatePattern(prefs.dateFormat))}</p>
                 </div>
               </div>
-              <SettingSwitch
-                label="Haptic feedback"
-                checked={prefs.haptics}
-                onCheckedChange={(checked) => handleToggle({ haptics: checked })}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-[15px] font-medium text-[var(--text-primary)]">Reduce motion</p>
-                <p className="text-[13px] text-[var(--text-secondary)]">Turn off page and card animations</p>
-              </div>
-              <SettingSwitch
-                label="Reduce motion"
-                checked={prefs.reduceMotion}
-                onCheckedChange={(checked) => handleToggle({ reduceMotion: checked })}
-              />
-            </div>
-            <div className="flex flex-col gap-3 border-t border-[var(--separator)] pt-4 sm:flex-row">
-              <Button variant="outline" onClick={handleReplayTour} className="flex-1">
-                <RotateCcw className="mr-2 h-4 w-4" />
-                Replay welcome tour
-              </Button>
-              <Button variant="outline" onClick={handleSignOut} disabled={signingOut} className="flex-1">
-                <LogOut className="mr-2 h-4 w-4" />
-                {signingOut ? "Signing out..." : "Sign out"}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Button
-          variant="outline"
-          aria-expanded={showDangerZone}
-          aria-controls="settings-danger-zone"
-          onClick={() => setShowDangerZone((visible) => !visible)}
-          className="w-full justify-between text-[var(--apple-red)]"
-        >
-          {showDangerZone ? "Hide Danger Zone" : "Show Danger Zone"}
-          <ChevronDown
-            aria-hidden="true"
-            className={`h-4 w-4 transition-transform ${showDangerZone ? "rotate-180" : ""}`}
-          />
-        </Button>
-
-        {showDangerZone && (
-          <Card id="settings-danger-zone" className="settings-card border-[rgba(255,59,48,0.2)]">
-            <CardHeader>
-              <CardTitle className="text-[var(--apple-red)]">🚨 Danger Zone</CardTitle>
-              <CardDescription>Irreversible actions</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-3">
-                <h4 className="text-[15px] font-semibold text-[var(--text-primary)]">Clear All Data</h4>
-                <p className="text-[13px] text-[var(--text-secondary)]">
-                  Permanently delete all your transactions, categories, and budgets. Your account will remain active.
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={handleClearData}
-                  disabled={clearingData}
-                  className="w-full text-[var(--apple-orange)] border-[rgba(255,149,0,0.3)] hover:bg-[rgba(255,149,0,0.1)]"
-                >
-                  {clearingData ? "Clearing..." : "Soft Reset (Clear Data)"}
+            </SettingsSection>
+              </>
+            )}
+            {activeSection === "budget-alerts" && (
+              <>
+            {/* Budget alerts */}
+            <SettingsSection
+              id="budget-alerts"
+              icon={Bell}
+              tone="var(--apple-red)"
+              title="Budget alerts"
+              description="Highlight a category as it nears its limit"
+            >
+              <SettingsRow title="Warn before overspending" description="Budgets turn amber once spending crosses your threshold">
+                <SettingSwitch label="Warn before overspending" checked={prefs.budgetAlerts} onCheckedChange={(checked) => updatePref({ budgetAlerts: checked })} />
+              </SettingsRow>
+              <SettingsRow
+                title="Alert threshold"
+                description={prefs.budgetAlerts ? `Warn at ${prefs.budgetAlertPercent}% of each budget` : "Turn on warnings to choose a threshold"}
+                stackOnMobile
+              >
+                <SegmentedControl
+                  label="Alert threshold"
+                  value={String(prefs.budgetAlertPercent)}
+                  options={BUDGET_ALERT_PERCENTS.map((percent) => ({ value: String(percent), label: `${percent}%` }))}
+                  onChange={(value) => updatePref({ budgetAlertPercent: Number(value) })}
+                  disabled={!prefs.budgetAlerts}
+                />
+              </SettingsRow>
+            </SettingsSection>
+              </>
+            )}
+            {activeSection === "behavior" && (
+              <>
+            {/* Behavior */}
+            <SettingsSection
+              id="behavior"
+              icon={Gauge}
+              tone="var(--apple-green)"
+              title="Behavior"
+              description="Feedback and safety checks"
+            >
+              <SettingsRow title="Ask before deleting" description="Confirm before removing a transaction, budget, or loan">
+                <SettingSwitch label="Ask before deleting" checked={prefs.confirmBeforeDelete} onCheckedChange={(checked) => updatePref({ confirmBeforeDelete: checked })} />
+              </SettingsRow>
+              <SettingsRow title="Haptic feedback" description="Vibrate on taps, on phones that support it">
+                <SettingSwitch label="Haptic feedback" checked={prefs.haptics} onCheckedChange={(checked) => updatePref({ haptics: checked })} />
+              </SettingsRow>
+              <SettingsRow title="Welcome tour" description="A quick walk-through of SpendWise's main screens">
+                <Button variant="outline" size="sm" onClick={handleReplayTour}>
+                  <RotateCcw className="mr-1.5 h-4 w-4" />
+                  Replay
                 </Button>
-              </div>
-
-              <div className="h-px bg-[var(--separator)] w-full" />
-
-              <div className="space-y-3">
-                <h4 className="text-[15px] font-semibold text-[var(--apple-red)]">Delete Account</h4>
-                <p className="text-[13px] text-[var(--text-secondary)]">
-                  Permanently delete your account and all associated data. This action cannot be undone.
-                </p>
-                <Button
-                  variant="destructive"
-                  onClick={handleDeleteAccount}
-                  disabled={deleting}
-                  className="w-full"
-                >
-                  {deleting ? "Deleting..." : "Delete Account"}
+              </SettingsRow>
+            </SettingsSection>
+              </>
+            )}
+            {activeSection === "data" && (
+              <>
+            {/* Data */}
+            <SettingsSection
+              id="data"
+              icon={Database}
+              tone="var(--apple-teal)"
+              title="Your data"
+              description={isGuest ? "Stored in this browser" : "Download a copy any time"}
+            >
+              {databaseSize !== null && (
+                <div className="space-y-2.5 px-4 py-3.5 sm:px-5">
+                  <div className="flex items-center justify-between gap-4">
+                    <p className="text-[15px] font-medium text-[var(--text-primary)]">Storage used</p>
+                    <p className="font-mono text-[13px] font-semibold tabular-nums text-[var(--text-secondary)]">
+                      {formatDatabaseSize(databaseSize)} of {formatDatabaseSize(SUPABASE_FREE_TIER_BYTES)}
+                    </p>
+                  </div>
+                  <div
+                    className="h-2 w-full overflow-hidden rounded-full bg-[rgba(120,120,128,0.14)]"
+                    role="progressbar"
+                    aria-label="Storage used"
+                    aria-valuenow={Math.round(storagePercent)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className={cn("h-full rounded-full transition-all duration-500", isStorageNearLimit ? "bg-[var(--apple-orange)]" : "bg-[var(--apple-green)]")}
+                      style={{ width: `${Math.max(storagePercent, 1)}%` }}
+                    />
+                  </div>
+                  {isStorageNearLimit && (
+                    <p className="flex items-start gap-1.5 text-[12.5px] leading-snug text-[var(--apple-orange)]">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-none" />
+                      Nearly full. Export a backup and remove old records to stay within the free tier.
+                    </p>
+                  )}
+                </div>
+              )}
+              <SettingsRow icon={FileSpreadsheet} title="Export transactions" description="Expenses and income as a CSV spreadsheet">
+                <Button variant="outline" size="sm" onClick={() => handleExport("csv")} disabled={exporting !== null}>
+                  <Download className="mr-1.5 h-4 w-4" />
+                  {exporting === "csv" ? "Exporting…" : "CSV"}
                 </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+              </SettingsRow>
+              <SettingsRow icon={FileJson} title="Full backup" description="Everything — transactions, budgets, categories, loans, and lending — as JSON">
+                <Button variant="outline" size="sm" onClick={() => handleExport("json")} disabled={exporting !== null}>
+                  <Download className="mr-1.5 h-4 w-4" />
+                  {exporting === "json" ? "Preparing…" : "JSON"}
+                </Button>
+              </SettingsRow>
+            </SettingsSection>
+              </>
+            )}
+            {activeSection === "danger" && (
+              <>
+            {/* Danger zone */}
+            <SettingsSection
+              id="danger"
+              icon={AlertTriangle}
+              tone="var(--apple-red)"
+              title="Danger zone"
+              description="These can't be undone"
+              danger
+            >
+              <SettingsRow title="Clear all data" description={isGuest ? "Erase everything saved in this browser" : "Erase all your records but keep your account"}>
+                <Button variant="destructive" size="sm" onClick={() => setClearOpen(true)}>
+                  Clear data
+                </Button>
+              </SettingsRow>
+              {!isGuest && (
+                <SettingsRow title="Delete account" description="Permanently remove your account and everything in it">
+                  <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
+                    <Trash2 className="mr-1.5 h-4 w-4" />
+                    Delete
+                  </Button>
+                </SettingsRow>
+              )}
+            </SettingsSection>
+              </>
+            )}
+          </div>
+        </div>
       </div>
+
+      <ConfirmActionDialog
+        open={clearOpen}
+        onOpenChange={setClearOpen}
+        title="Clear all data?"
+        description={
+          <>
+            <p>This permanently deletes all of your:</p>
+            <p className="mt-1 text-[var(--text-primary)]">
+              expenses, income, budgets, categories, loans and loan payments, and money lent or borrowed.
+            </p>
+            <p className="mt-2">{isGuest ? "This browser will start fresh." : "Your account and settings stay."}</p>
+          </>
+        }
+        confirmLabel="Clear all data"
+        busyLabel="Clearing…"
+        busy={clearing}
+        onConfirm={handleClearData}
+      >
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="w-full"
+          onClick={() => handleExport("json")}
+          disabled={exporting !== null || clearing}
+        >
+          <Download className="mr-1.5 h-4 w-4" />
+          {exporting === "json" ? "Preparing backup…" : "Download a backup first"}
+        </Button>
+      </ConfirmActionDialog>
+
+      {!isGuest && (
+        <ConfirmActionDialog
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+          title="Delete your account?"
+          description={
+            <p>
+              Your account <span className="font-semibold text-[var(--text-primary)]">{user?.email}</span> and all of
+              its data will be permanently deleted. You won&apos;t be able to recover it.
+            </p>
+          }
+          confirmLabel="Delete account"
+          busyLabel="Deleting…"
+          busy={deleting}
+          confirmPhrase="DELETE"
+          onConfirm={handleDeleteAccount}
+        />
+      )}
     </div>
   );
 }
