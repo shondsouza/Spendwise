@@ -1,6 +1,5 @@
 /**
- * UI sounds, ported from the 0xShon project's `lib/sounds.ts`: CLICK / CLICK_OFF for switches,
- * TICK / TICK_OFF for hovering a control.
+ * Switch sounds, ported from the 0xShon project's `lib/sounds.ts` (CLICK / CLICK_OFF).
  * Each sound is a short burst of band-passed noise plus a quickly falling tone, synthesised
  * with the Web Audio API, so no audio files are needed. Call from a user gesture (a click);
  * browsers block sound otherwise.
@@ -42,32 +41,6 @@ const CLICK_OFF: Blip = {
   toneGain: 0.08,
   toneDur: 0.05,
   toneType: "triangle",
-};
-
-/** Pointer enters a control. */
-const TICK: Blip = {
-  noiseGain: 0.34,
-  noiseFreq: 3600,
-  noiseQ: 1.1,
-  noiseDur: 0.028,
-  toneFreq: 2100,
-  toneEnd: 1400,
-  toneGain: 0.045,
-  toneDur: 0.032,
-  toneType: "sine",
-};
-
-/** Pointer leaves a control: lower and softer. */
-const TICK_OFF: Blip = {
-  noiseGain: 0.16,
-  noiseFreq: 1900,
-  noiseQ: 0.8,
-  noiseDur: 0.024,
-  toneFreq: 980,
-  toneEnd: 620,
-  toneGain: 0.03,
-  toneDur: 0.028,
-  toneType: "sine",
 };
 
 let context: AudioContext | null = null;
@@ -152,17 +125,4 @@ function playBlip(blip: Blip) {
 /** `up` plays the "on" click, otherwise the lower "off" click. */
 export function playToggleSound(up = true) {
   playBlip(up ? CLICK : CLICK_OFF);
-}
-
-/** Only on devices with a real hover (mouse/trackpad), so taps on phones stay silent. */
-function canHover() {
-  return typeof window !== "undefined" && window.matchMedia("(hover: hover)").matches;
-}
-
-export function playHoverSound() {
-  if (canHover()) playBlip(TICK);
-}
-
-export function playHoverOffSound() {
-  if (canHover()) playBlip(TICK_OFF);
 }
