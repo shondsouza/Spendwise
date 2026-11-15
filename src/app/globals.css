@@ -197,6 +197,16 @@ body {
   letter-spacing: -0.1px;
 }
 
+/* Public landing page: use its own font and let Tailwind classes size the type.
+   :where() keeps specificity at element level so utilities still win. */
+:where(.landing-root) :is(h1, h2, h3, h4, h5, h6, p) {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
 caption,
 .caption {
   font-size: 13px;

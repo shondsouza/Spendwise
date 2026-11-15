@@ -2,6 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { BarChart3, Moon, PiggyBank, Sparkles, Sun, Wallet } from "lucide-react";
 import { useTheme } from "next-themes";
 import { AuthModeProvider, useAuthMode, type AuthMode } from "./auth-mode";
@@ -11,7 +12,10 @@ const unsplash = (id: string) =>
   `https://images.unsplash.com/${id}?w=1400&q=80&auto=format&fit=crop`;
 
 /** One growth-themed photo and caption per screen. */
-const SCENES: Record<AuthMode, { image: string; position: string; title: React.ReactNode; body: string }> = {
+const SCENES: Record<
+  AuthMode,
+  { image: string; position: string; title: React.ReactNode; body: string }
+> = {
   signin: {
     image: unsplash("photo-1554224155-6726b3ff858f"),
     position: "object-[45%_50%]",
@@ -158,7 +162,9 @@ function AuthShell({ children }: { children: React.ReactNode }) {
             <h2 className="mt-5 text-[26px] font-semibold leading-tight tracking-tight !text-white [text-shadow:0_1px_12px_rgba(0,0,0,0.15)]">
               {scene.title}
             </h2>
-            <p className="mt-3 max-w-[340px] text-[13px] leading-relaxed text-white/90">{scene.body}</p>
+            <p className="mt-3 max-w-[340px] text-[13px] leading-relaxed text-white/90">
+              {scene.body}
+            </p>
             <ul className="mt-5 flex flex-wrap gap-2">
               {chips.map(({ icon: Icon, label }) => (
                 <li
@@ -175,18 +181,20 @@ function AuthShell({ children }: { children: React.ReactNode }) {
 
         {/* Right: form column */}
         <section className="flex flex-col px-6 py-7 sm:px-12 sm:py-9 md:order-2">
-          <header className="flex items-center gap-2.5">
-            <Image
-              src="/logo/login-logo.png"
-              alt=""
-              width={30}
-              height={30}
-              className="rounded-lg"
-              priority
-            />
-            <span className="text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">
-              Spend<span className="text-[var(--apple-blue)]">Wise</span>
-            </span>
+          <header>
+            <Link href="/" aria-label="SpendWise home" className="inline-flex items-center gap-2.5">
+              <Image
+                src="/logo/login-logo.png"
+                alt=""
+                width={30}
+                height={30}
+                className="rounded-lg"
+                priority
+              />
+              <span className="text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">
+                Spend<span className="text-[var(--apple-blue)]">Wise</span>
+              </span>
+            </Link>
           </header>
 
           <main className="flex flex-1 items-center justify-center py-10">
