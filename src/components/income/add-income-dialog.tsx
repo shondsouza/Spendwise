@@ -198,7 +198,7 @@ export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddInco
               </SelectTrigger>
               <SelectContent>
                 {categoryOptions.map((cat) => (
-                  <SelectItem key={cat.value} value={cat.value}>
+                  <SelectItem key={cat.value} value={cat.value} textValue={cat.label}>
                     {cat.emoji} {cat.label}
                   </SelectItem>
                 ))}

@@ -60,6 +60,23 @@ export function buildCategoryOptions(
   return options;
 }
 
+/**
+ * Sorts categories A→Z by name (case-insensitive), keeping the catch-all "Other" last,
+ * the same order the add-expense and add-income pickers use.
+ */
+export function sortCategoriesByName<T>(
+  items: readonly T[],
+  getName: (item: T) => string,
+  isCatchAll: (item: T) => boolean = (item) => getName(item).toLowerCase() === "other"
+): T[] {
+  return [...items].sort((a, b) => {
+    const lastA = isCatchAll(a);
+    const lastB = isCatchAll(b);
+    if (lastA !== lastB) return lastA ? 1 : -1;
+    return getName(a).localeCompare(getName(b), undefined, { sensitivity: "base" });
+  });
+}
+
 /** Maps a stored category (which may be an old value or label) onto its option's value. */
 export function resolveCategoryValue(options: CategoryOption[], stored: string): string {
   if (!stored || options.some((option) => option.value === stored)) return stored;

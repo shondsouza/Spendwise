@@ -23,6 +23,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Plus, RefreshCw } from "lucide-react";
 import { EXPENSE_CATEGORIES } from "@/lib/constants/config";
+import { sortCategoriesByName } from "@/lib/utils/category-options";
 import { addBudget } from "@/app/actions/budget.actions";
 import { getCategories } from "@/app/actions/category.actions";
 import { toast } from "sonner";
@@ -132,8 +133,8 @@ export function CreateBudgetDialog({ onSuccess }: CreateBudgetDialogProps) {
                     <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
                       Custom
                     </div>
-                    {customCategories.map((cat) => (
-                      <SelectItem key={cat.id} value={cat.name}>
+                    {sortCategoriesByName(customCategories, (cat) => cat.name).map((cat) => (
+                      <SelectItem key={cat.id} value={cat.name} textValue={cat.name}>
                         {cat.emoji} {cat.name}
                       </SelectItem>
                     ))}
@@ -143,8 +144,12 @@ export function CreateBudgetDialog({ onSuccess }: CreateBudgetDialogProps) {
                 <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
                   Default
                 </div>
-                {EXPENSE_CATEGORIES.map((cat) => (
-                  <SelectItem key={cat.value} value={cat.value}>
+                {sortCategoriesByName(
+                  EXPENSE_CATEGORIES,
+                  (cat) => cat.label,
+                  (cat) => cat.value === "other"
+                ).map((cat) => (
+                  <SelectItem key={cat.value} value={cat.value} textValue={cat.label}>
                     {cat.emoji} {cat.label}
                   </SelectItem>
                 ))}

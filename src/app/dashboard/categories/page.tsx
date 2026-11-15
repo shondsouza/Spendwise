@@ -17,6 +17,7 @@ import { MoreHorizontal, Pencil, Trash2, ExternalLink } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CreateCategoryDialog } from "@/components/categories/create-category-dialog";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/constants/config";
+import { sortCategoriesByName } from "@/lib/utils/category-options";
 import { confirmIfNeeded } from "@/lib/preferences";
 
 interface DisplayCategory {
@@ -118,10 +119,16 @@ export default function CategoriesPage() {
     })),
   ];
 
-  // Group categories by type
-  const expenseCategories = allCategories.filter((c) => c.type === "expense" || c.type === "both");
-  const incomeCategories = allCategories.filter((c) => c.type === "income" || c.type === "both");
-  const bothCategories = allCategories.filter((c) => c.type === "both");
+  // Group categories by type, each list A→Z with "Other" last
+  const sortByName = (list: DisplayCategory[]) =>
+    sortCategoriesByName(
+      list,
+      (c) => c.name,
+      (c) => c.defaultKey?.endsWith(":other") ?? c.name.toLowerCase() === "other"
+    );
+  const expenseCategories = sortByName(allCategories.filter((c) => c.type === "expense" || c.type === "both"));
+  const incomeCategories = sortByName(allCategories.filter((c) => c.type === "income" || c.type === "both"));
+  const bothCategories = sortByName(allCategories.filter((c) => c.type === "both"));
 
   return (
     <div className="page-enter">

@@ -203,7 +203,7 @@ export function AddExpenseDialog({ onSuccess, expense, trigger, onClose }: AddEx
               </SelectTrigger>
               <SelectContent>
                 {categoryOptions.map((cat) => (
-                  <SelectItem key={cat.value} value={cat.value}>
+                  <SelectItem key={cat.value} value={cat.value} textValue={cat.label}>
                     {cat.emoji} {cat.label}
                   </SelectItem>
                 ))}

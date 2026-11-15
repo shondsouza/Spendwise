@@ -199,7 +199,7 @@ export function LoanSimulator({ loans }: LoanSimulatorProps) {
               </SelectTrigger>
               <SelectContent>
                 {loans.map((l) => (
-                  <SelectItem key={l.id} value={l.id}>
+                  <SelectItem key={l.id} value={l.id} textValue={l.loan_name}>
                     {LOAN_TYPE_CONFIG[l.loan_type].emoji} {l.loan_name}
                   </SelectItem>
                 ))}

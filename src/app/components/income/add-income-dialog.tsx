@@ -145,7 +145,7 @@ export function AddIncomeDialog({ onSuccess }: AddIncomeDialogProps) {
               </SelectTrigger>
               <SelectContent>
                 {INCOME_CATEGORIES.map((cat) => (
-                  <SelectItem key={cat.value} value={cat.value}>
+                  <SelectItem key={cat.value} value={cat.value} textValue={cat.label}>
                     {cat.emoji} {cat.label}
                   </SelectItem>
                 ))}
