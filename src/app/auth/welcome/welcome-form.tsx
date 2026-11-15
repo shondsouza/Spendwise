@@ -124,7 +124,7 @@ export default function WelcomeForm({ suggestedName }: { suggestedName: string }
         data: { ...prefs, full_name: trimmedName, name: trimmedName, onboarded: true },
       });
       if (error) throw error;
-      toast.success(`You're all set, ${trimmedName.split(/\s+/)[0]}!`);
+      toast.success(`Account created. Welcome to SpendWise, ${trimmedName.split(/\s+/)[0]}!`);
       // Keep the saving state while navigating so the button doesn't flash back.
       router.replace("/dashboard");
       router.refresh();
@@ -132,6 +132,14 @@ export default function WelcomeForm({ suggestedName }: { suggestedName: string }
       toast.error(err instanceof Error ? err.message : "Couldn't save your details. Please try again.");
       setSaving(false);
     }
+  };
+
+  // Setup is required before the dashboard opens, so offer a way out of it.
+  const signOut = async () => {
+    setSaving(true);
+    await createClient().auth.signOut();
+    router.replace("/auth/login?mode=signup");
+    router.refresh();
   };
 
   const submit = (event: React.FormEvent) => {
@@ -329,16 +337,26 @@ export default function WelcomeForm({ suggestedName }: { suggestedName: string }
           {saving ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              Setting up…
+              Creating your account…
             </>
           ) : isLast ? (
-            "Get started"
+            "Create account"
           ) : (
             "Continue"
           )}
         </button>
 
         <div className="mt-6 flex h-5 justify-center">
+          {stepIndex === 0 && (
+            <button
+              type="button"
+              onClick={signOut}
+              disabled={saving}
+              className="rounded-md text-[14px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)] disabled:opacity-40"
+            >
+              Use a different email
+            </button>
+          )}
           {stepIndex > 0 && (
             <button
               type="button"

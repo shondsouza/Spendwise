@@ -1,12 +1,17 @@
 import type { User } from "@supabase/supabase-js";
 
 /**
- * True only right after an account is created: the first sign-in happens within
- * moments of creation. Later sign-ins (or existing accounts) are never asked again.
+ * Accounts created before the welcome flow shipped were never asked for their details,
+ * so they are not sent through it now.
  */
-export function isJustCreated(user: Pick<User, "created_at" | "last_sign_in_at" | "user_metadata">): boolean {
+const ONBOARDING_LAUNCHED_AT = new Date("2026-11-14T00:00:00+05:30").getTime();
+
+/**
+ * True until a new account has finished the welcome steps (name, currency, payment method).
+ * The account is only treated as fully created once those are saved (`onboarded: true`),
+ * so the dashboard sends anyone who skipped or abandoned the steps back to them.
+ */
+export function needsOnboarding(user: Pick<User, "created_at" | "user_metadata">): boolean {
   if (user.user_metadata?.onboarded === true) return false;
-  const created = new Date(user.created_at).getTime();
-  const lastSignIn = new Date(user.last_sign_in_at ?? user.created_at).getTime();
-  return Math.abs(lastSignIn - created) < 2 * 60 * 1000;
+  return new Date(user.created_at).getTime() >= ONBOARDING_LAUNCHED_AT;
 }

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils/cn";
 import { toast } from "sonner";
 import { ALLOWED_PROVIDERS_LABEL, isAllowedSignupEmail } from "@/lib/auth/allowed-email-domains";
 import { useAuthMode } from "../auth-mode";
-import { isJustCreated } from "@/lib/auth/onboarding";
+import { needsOnboarding } from "@/lib/auth/onboarding";
 import { playToggleSound } from "@/lib/toggle-sound";
 
 
@@ -270,10 +270,12 @@ export default function LoginPage() {
         return;
       }
       if (data.session) {
-        toast.success(mode === "signup" ? "Account created. Welcome to SpendWise!" : "Welcome back!");
+        // A new account is asked for its name and a few details before it's finished;
+        // the "Account created" message comes at the end of those steps.
+        const setup = data.user ? needsOnboarding(data.user) : false;
+        toast.success(setup ? "Email verified. Just a few details to finish." : "Welcome back!");
         // Keep the pending state while navigating so the button doesn't flash back.
-        // A brand-new account is asked for its name and a few details first.
-        router.replace(data.user && isJustCreated(data.user) ? "/auth/welcome" : "/dashboard");
+        router.replace(setup ? "/auth/welcome" : "/dashboard");
         router.refresh();
       }
     } catch {
