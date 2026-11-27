@@ -21,7 +21,15 @@ mark() {
     -background "$bg" -gravity center -extent "${sz}x${sz}" "${flat[@]}" -strip "$out"
 }
 
-mark 512 1    none  "$OUT/logo-mark.png"        # in-app UI via <BrandLogo>
+mark 512 1    none  "$OUT/logo-mark.png"        # generic large copy (offline fallback etc.)
+
+# Pixel-exact copies for <BrandLogo>, served without re-compression so the
+# logo is razor sharp on 1x, 2x and 3x screens. Keep in sync with
+# BRAND_LOGO_SIZES in src/components/shared/brand-logo.tsx.
+mkdir -p "$OUT/logo"
+for s in 28 30 32 36 44; do
+  for d in 1 2 3; do mark $((s*d)) 1 none "$OUT/logo/logo-$((s*d)).png"; done
+done
 mark 192 0.92 none  "$OUT/icon-192.png"         # manifest "any"
 mark 512 0.92 none  "$OUT/icon-512.png"
 mark 192 0.62 "$BG" "$OUT/maskable-192.png"     # Android adaptive icon (inside 80% safe zone)
