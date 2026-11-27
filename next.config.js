@@ -40,7 +40,6 @@ module.exports = withPWA({
   swSrc: './src/service-worker.js',
   fallbacks: {
     document: '/offline.html',
-    image: '/logo/app-icon.png',
-    font: '/logo/app-icon.png',
+    image: '/brand/logo-mark.png',
   },
 })(nextConfig);

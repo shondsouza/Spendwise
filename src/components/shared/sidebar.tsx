@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import Image from "next/image";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import Link from "next/link";
 import {
   LogOut,
@@ -115,13 +115,7 @@ export function Sidebar({
               aria-label="Go to dashboard"
               className={cn("flex items-center", isCollapsed ? "justify-center" : "gap-3")}
             >
-              <Image
-                src="/logo/logo.png"
-                alt="SpendWise"
-                width={34}
-                height={34}
-                className="rounded-xl flex-shrink-0"
-              />
+              <BrandLogo size={32} alt={isCollapsed ? "SpendWise" : ""} priority />
               {!isCollapsed && (
                 <span className="text-[16px] font-bold tracking-[-0.4px] text-[var(--text-primary)] whitespace-nowrap overflow-hidden">
                   SpendWise

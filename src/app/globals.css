@@ -1356,8 +1356,8 @@ caption,
 }
 
 .not-found-brand__logo {
-  border-radius: 12px;
-  box-shadow: 0 8px 20px rgba(29, 29, 31, 0.12);
+  /* follows the logo's own rounded shape instead of a square box */
+  filter: drop-shadow(0 6px 14px rgba(29, 29, 31, 0.16));
 }
 
 .not-found-hero {

@@ -11,20 +11,13 @@ export const metadata: Metadata = {
   description: APP_DESCRIPTION,
   icons: {
     icon: [
-      {
-        url: "/logo/icon-512.png",
-        type: "image/png",
-        sizes: "512x512",
-      },
+      { url: "/brand/favicon.ico", sizes: "16x16 32x32 48x48" },
+      { url: "/brand/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/brand/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/brand/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: [{ url: "/logo/home-screen.png", sizes: "563x563", type: "image/png" }],
-    shortcut: [
-      {
-        url: "/logo/icon-512.png",
-        sizes: "512x512",
-        type: "image/png",
-      },
-    ],
+    apple: [{ url: "/brand/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    shortcut: [{ url: "/brand/favicon.ico" }],
   },
   openGraph: {
     type: "website",
@@ -38,7 +31,7 @@ export const metadata: Metadata = {
     title: APP_NAME,
     description: APP_DESCRIPTION,
   },
-  manifest: "/manifest.json",
+  manifest: "/manifest.json?v=2026-11-27-icon-v3",
 };
 
 export const viewport: Viewport = {
@@ -64,11 +57,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="msapplication-config" content="/icons/browserconfig.xml" />
         <meta name="msapplication-TileColor" content="#000000" />
         <meta name="msapplication-tap-highlight" content="no" />
-        <meta name="pwa-version" content="2026-08-01-icon-v2" />
-        <link rel="manifest" href="/manifest.json?v=2026-08-01-icon-v2" />
-        <link rel="apple-touch-icon" sizes="563x563" href="/logo/home-screen.png" />
-        <link rel="mask-icon" href="/logo/icon-512.png" color="#000000" />
-        <link rel="shortcut icon" href="/logo/icon-512.png" type="image/png" />
+        <meta name="pwa-version" content="2026-11-27-icon-v3" />
       </head>
       <body className="font-sans antialiased">
         <Providers>{children}</Providers>

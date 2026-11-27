@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { Home, ArrowLeft, Compass } from "lucide-react";
 
 export default function NotFound() {
@@ -17,14 +17,7 @@ export default function NotFound() {
 
       <div className="not-found-content">
         <div className="not-found-brand">
-          <Image
-            src="/logo/login-logo.png"
-            alt="SpendWise"
-            width={44}
-            height={44}
-            className="not-found-brand__logo"
-            priority
-          />
+          <BrandLogo size={44} className="not-found-brand__logo" priority />
           <span>SpendWise</span>
         </div>
 

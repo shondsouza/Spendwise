@@ -2,6 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import Link from "next/link";
 import { BarChart3, Moon, PiggyBank, Sparkles, Sun, Wallet } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -183,14 +184,7 @@ function AuthShell({ children }: { children: React.ReactNode }) {
         <section className="flex flex-col px-6 py-7 sm:px-12 sm:py-9 md:order-2">
           <header>
             <Link href="/" aria-label="SpendWise home" className="inline-flex items-center gap-2.5">
-              <Image
-                src="/logo/login-logo.png"
-                alt=""
-                width={30}
-                height={30}
-                className="rounded-lg"
-                priority
-              />
+              <BrandLogo size={30} priority />
               <span className="text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">
                 Spend<span className="text-[var(--apple-blue)]">Wise</span>
               </span>

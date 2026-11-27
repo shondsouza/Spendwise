@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import Link from "next/link";
 import { Outfit } from "next/font/google";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -77,13 +78,7 @@ function Reveal({
 function Logo() {
   return (
     <span className="flex items-center gap-2.5">
-      <Image
-        src="/logo/login-logo.png"
-        alt=""
-        width={26}
-        height={26}
-        className="size-[26px] rounded-[8px]"
-      />
+      <BrandLogo size={28} priority />
       <span className="text-[15px] font-semibold tracking-tight text-zinc-900">
         Spend<span className="text-[#007aff]">Wise</span>
       </span>

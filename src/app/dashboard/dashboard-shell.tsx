@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import Image from "next/image";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import Link from "next/link";
 import {
   X,
@@ -147,13 +147,7 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
                 className="flex items-center gap-2.5"
                 onClick={() => setMobileMenuOpen(false)}
               >
-                <Image
-                  src="/logo/logo.png"
-                  alt="SpendWise"
-                  width={30}
-                  height={30}
-                  className="rounded-xl"
-                />
+                <BrandLogo size={30} />
                 <span className="text-[17px] font-bold tracking-[-0.4px] text-[var(--text-primary)]">
                   SpendWise
                 </span>
@@ -293,7 +287,7 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
             aria-label="Go to dashboard"
             className="flex items-center gap-3 text-left"
           >
-            <Image src="/logo/mobile-top-header.png" alt="" width={50} height={50} />
+            <BrandLogo size={36} priority />
             <span className="max-w-[58vw] truncate text-[26px] font-bold tracking-[-1px] text-[var(--text-primary)]">
               {pathname === "/dashboard" ? "SpendWise" : pageTitle}
             </span>
