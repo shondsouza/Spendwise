@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import Link from "next/link";
 import {
@@ -80,7 +80,6 @@ function getPageTitle(pathname: string): string {
 
 export default function DashboardShell({ children, userName }: DashboardShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const { haptic } = useHaptic();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -101,7 +100,9 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
   const handleLogout = async () => {
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.push("/auth/login");
+    // Full reload to the public home page: clears cached dashboard state and
+    // keeps the back button from returning to the signed-in pages.
+    window.location.replace("/");
   };
 
   const isActive = (href: string) => {

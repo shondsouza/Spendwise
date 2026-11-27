@@ -314,7 +314,7 @@ export default function SettingsPage() {
       const supabase = createClient();
       const { error } = await supabase.auth.signOut({ scope });
       if (error) throw error;
-      router.push("/auth/login");
+      window.location.replace("/");
     } catch {
       toast.error("Couldn't sign out. Please try again.");
       setSigningOut(null);
