@@ -35,10 +35,10 @@ const unsplash = (id: string, w = 1600) =>
 const IMAGES = {
   hero: unsplash("photo-1501630834273-4b5604d2ee31", 2400),
   closing: unsplash("photo-1513002749550-c59d786b8e6c", 2400),
-  phone: unsplash("photo-1512428559087-560fa5ceab42", 900),
-  counter: unsplash("photo-1556742049-0cfed4f6a45d", 900),
-  sprout: unsplash("photo-1579621970563-ebec7560ff3e", 900),
-  piggy: unsplash("photo-1607863680198-23d4b2565df0", 900),
+  phone: unsplash("photo-1601972599720-36938d4ecd31", 900),
+  counter: unsplash("photo-1556740758-90de374c12ad", 900),
+  sprout: unsplash("photo-1579621970588-a35d0e7ab9b6", 900),
+  coins: unsplash("photo-1604594849809-dfedbc827105", 900),
 };
 
 const NAV_LINKS = [
@@ -328,15 +328,36 @@ function Problem() {
 /* Everyday gallery                                                    */
 /* ------------------------------------------------------------------ */
 
+// `focus` is the CSS object-position that keeps each photo's subject in the tall card crop.
 const MOMENTS = [
   {
     image: IMAGES.counter,
+    alt: "Customer paying at a café counter",
+    focus: "65% center",
     label: "At the counter",
     body: "UPI, card or cash: log it before you walk out.",
   },
-  { image: IMAGES.phone, label: "On the go", body: "Installs like an app on your home screen." },
-  { image: IMAGES.piggy, label: "Saving up", body: "Budgets that warn you before you overshoot." },
-  { image: IMAGES.sprout, label: "Growing", body: "Watch small, steady habits compound." },
+  {
+    image: IMAGES.phone,
+    alt: "Hand holding a smartphone",
+    focus: "center 40%",
+    label: "On the go",
+    body: "Installs like an app on your home screen.",
+  },
+  {
+    image: IMAGES.coins,
+    alt: "Figurine reading on top of a stack of coins",
+    focus: "center",
+    label: "Saving up",
+    body: "Budgets that warn you before you overshoot.",
+  },
+  {
+    image: IMAGES.sprout,
+    alt: "Plant sprouting from a jar of coins",
+    focus: "center 45%",
+    label: "Growing",
+    body: "Watch small, steady habits compound.",
+  },
 ];
 
 function Moments() {
@@ -354,10 +375,11 @@ function Moments() {
               <figure className="group relative aspect-[3/4] overflow-hidden rounded-[1.5rem] bg-zinc-100">
                 <Image
                   src={m.image}
-                  alt=""
+                  alt={m.alt}
                   fill
-                  sizes="(min-width: 768px) 25vw, 50vw"
+                  sizes="(min-width: 1152px) 280px, (min-width: 768px) 25vw, 50vw"
                   className="object-cover transition-transform duration-700 group-hover:scale-[1.04]"
+                  style={{ objectPosition: m.focus }}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-transparent" />
                 <figcaption className="absolute inset-x-3 bottom-3 rounded-2xl border border-white/30 bg-white/15 p-3 text-white backdrop-blur-xl md:inset-x-4 md:bottom-4 md:p-4">
