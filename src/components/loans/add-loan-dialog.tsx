@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FormField } from '@/components/loans/form-field';
 import {
   Select,
   SelectContent,
@@ -601,6 +602,7 @@ export function AddLoanDialog({ open, onOpenChange, onSuccess }: AddLoanDialogPr
 
             {step < totalSteps ? (
               <Button
+                key="next" // distinct from the submit button so one click can't do both
                 type="button"
                 onClick={nextStep}
                 className="gap-1.5 rounded-full bg-[var(--apple-blue)] text-white hover:bg-[#0071f0]"
@@ -609,6 +611,7 @@ export function AddLoanDialog({ open, onOpenChange, onSuccess }: AddLoanDialogPr
               </Button>
             ) : (
               <Button
+                key="submit"
                 type="submit"
                 disabled={submitting}
                 className="rounded-full bg-[var(--apple-blue)] text-white hover:bg-[#0071f0]"
@@ -620,26 +623,6 @@ export function AddLoanDialog({ open, onOpenChange, onSuccess }: AddLoanDialogPr
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function FormField({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <Label className="mb-1.5 block text-[13px] font-medium text-[var(--text-secondary)]">
-        {label}
-      </Label>
-      {children}
-      {error && <p className="mt-1 text-[11px] text-[var(--apple-red)]">{error}</p>}
-    </div>
   );
 }
 

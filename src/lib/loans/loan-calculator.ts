@@ -233,7 +233,7 @@ function computeEmiDiff(calculatedEmi: number | null, bankEmi: number | null): n
 /**
  * Returns a human-friendly string like "1 Year 3 Months" for time remaining.
  */
-function formatTimeRemaining(from: Date, to: Date): string {
+export function formatTimeRemaining(from: Date, to: Date): string {
   const totalMonths = differenceInMonths(to, from);
   if (totalMonths <= 0) return 'Ending soon';
   const years = Math.floor(totalMonths / 12);

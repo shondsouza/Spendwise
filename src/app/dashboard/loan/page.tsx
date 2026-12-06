@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { PageHeader } from '@/components/shared/page-header';
-import { getLoans, getAllLoanPayments } from '@/app/actions/loan.actions';
-import type { UserLoan, LoanPayment } from '@/types/loan.types';
+import { getLoans, getAllLoanPayments, getAllStatementEntries } from '@/app/actions/loan.actions';
+import type { UserLoan, LoanPayment, StatementEntry } from '@/types/loan.types';
+import { LoanStatementSection } from '@/components/loans/loan-statement-section';
 import { Plus, BarChart3, Calculator, Shield, Landmark, ArrowUpRight, CreditCard } from 'lucide-react';
 import { toast } from 'sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -14,27 +16,37 @@ import { format, startOfMonth, endOfMonth } from 'date-fns';
 // Components
 import { LoanSummaryStrip } from '@/components/loans/loan-summary-strip';
 import { LoanCard } from '@/components/loans/loan-card';
-import { AddLoanDialog } from '@/components/loans/add-loan-dialog';
-import { EditLoanDialog } from '@/components/loans/edit-loan-dialog';
-import { AddPaymentDialog } from '@/components/loans/add-payment-dialog';
-import { LoanDetailSheet } from '@/components/loans/loan-detail-sheet';
-import { LoanAnalytics } from '@/components/loans/loan-analytics';
-import { LoanSimulator } from '@/components/loans/loan-simulator';
 import { MoratoriumDashboard } from '@/components/loans/moratorium-dashboard';
 import { DebtFreedomWidget } from '@/components/loans/debt-freedom-widget';
-import { LoanHealthScoreCard } from '@/components/loans/loan-health-score-card';
+
+// Tabs other than "My Loans" (they pull in recharts) and the dialogs are only
+// downloaded when first opened, keeping the page's initial JS small.
+const TabFallback = () => <div className="h-64 animate-pulse rounded-[24px] bg-[rgba(120,120,128,0.1)]" />;
+const LoanAnalytics = dynamic(() => import('@/components/loans/loan-analytics').then((m) => m.LoanAnalytics), { loading: TabFallback });
+const LoanSimulator = dynamic(() => import('@/components/loans/loan-simulator').then((m) => m.LoanSimulator), { loading: TabFallback });
+const LoanHealthScoreCard = dynamic(() => import('@/components/loans/loan-health-score-card').then((m) => m.LoanHealthScoreCard), { loading: TabFallback });
+const AddLoanDialog = dynamic(() => import('@/components/loans/add-loan-dialog').then((m) => m.AddLoanDialog));
+const EditLoanDialog = dynamic(() => import('@/components/loans/edit-loan-dialog').then((m) => m.EditLoanDialog));
+const AddPaymentDialog = dynamic(() => import('@/components/loans/add-payment-dialog').then((m) => m.AddPaymentDialog));
+const LoanDetailSheet = dynamic(() => import('@/components/loans/loan-detail-sheet').then((m) => m.LoanDetailSheet));
 import { computeLoanBalance } from '@/lib/loans/loan-calculator';
 import { formatCurrency } from '@/lib/utils/currency';
 
 export default function LoanPage() {
   const [loans, setLoans] = useState<UserLoan[]>([]);
   const [allPayments, setAllPayments] = useState<Record<string, LoanPayment[]>>({});
+  const [statementEntries, setStatementEntries] = useState<Record<string, StatementEntry[]>>({});
+  const [statementAvailable, setStatementAvailable] = useState(true);
   const [monthlyIncome, setMonthlyIncome] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>('loans');
 
   // Dialog State
   const [addLoanOpen, setAddLoanOpen] = useState(false);
+  const [addLoanMounted, setAddLoanMounted] = useState(false);
+  useEffect(() => {
+    if (addLoanOpen) setAddLoanMounted(true);
+  }, [addLoanOpen]);
   const [editLoan, setEditLoan] = useState<UserLoan | null>(null);
   const [addPaymentLoan, setAddPaymentLoan] = useState<UserLoan | null>(null);
   const [detailLoan, setDetailLoan] = useState<UserLoan | null>(null);
@@ -53,10 +65,21 @@ export default function LoanPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [loansResult, paymentsResult] = await Promise.all([getLoans(), getAllLoanPayments()]);
+      const [loansResult, paymentsResult, statementResult] = await Promise.all([
+        getLoans(),
+        getAllLoanPayments(),
+        getAllStatementEntries(),
+      ]);
 
       if (loansResult.data) setLoans(loansResult.data);
       if (paymentsResult.data) setAllPayments(paymentsResult.data);
+      if (statementResult.data) {
+        setStatementEntries(statementResult.data);
+        setStatementAvailable(true);
+      } else {
+        // Table missing until the statement migration is applied
+        setStatementAvailable(!/loan_statement_entries|schema cache|does not exist/i.test(statementResult.error ?? ''));
+      }
 
       // Fetch this month's income for DTI and health score calculations
       const supabase = createClient();
@@ -195,6 +218,13 @@ export default function LoanPage() {
               {/* Moratorium Dashboard — only shown when active moratorium loans exist */}
               <MoratoriumDashboard loans={loans} />
 
+              <LoanStatementSection
+                loans={loans}
+                entries={statementEntries}
+                available={statementAvailable}
+                onChanged={handleRefresh}
+              />
+
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h2 className="text-[19px] font-bold tracking-[-0.4px] text-[var(--text-primary)]">Your loans</h2>
@@ -260,11 +290,14 @@ export default function LoanPage() {
       )}
 
       {/* Dialogs */}
-      <AddLoanDialog
-        open={addLoanOpen}
-        onOpenChange={setAddLoanOpen}
-        onSuccess={handleRefresh}
-      />
+      {/* Mounted on first open, then kept so its close animation still plays. */}
+      {addLoanMounted && (
+        <AddLoanDialog
+          open={addLoanOpen}
+          onOpenChange={setAddLoanOpen}
+          onSuccess={handleRefresh}
+        />
+      )}
 
       {editLoan && (
         <EditLoanDialog

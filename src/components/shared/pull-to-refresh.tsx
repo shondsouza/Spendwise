@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, useAnimation } from 'framer-motion';
+import React, { useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
@@ -9,95 +8,114 @@ interface PullToRefreshProps {
   children: React.ReactNode;
 }
 
+const THRESHOLD = 80;
+const MAX_PULL = 120;
+
+/** Nearest ancestor that actually scrolls (the dashboard scrolls an inner div, not the window). */
+function scrollParent(el: HTMLElement | null): HTMLElement | null {
+  for (let node = el?.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if (overflowY === 'auto' || overflowY === 'scroll') return node;
+  }
+  return null;
+}
+
+/**
+ * Pull down at the top of the page to refresh server data.
+ *
+ * The drag is applied straight to the DOM (no React state per touchmove), so
+ * the page content does not re-render while the finger moves. The content has
+ * no transform at rest, so `position: fixed` descendants are unaffected.
+ */
 export function PullToRefresh({ children }: PullToRefreshProps) {
-  const [pullY, setPullY] = useState(0);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const startYRef = useRef<number>(0);
-  const currentYRef = useRef<number>(0);
-  const controls = useAnimation();
   const router = useRouter();
-  
-  const THRESHOLD = 80;
-  const MAX_PULL = 120;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLDivElement>(null);
+  const startY = useRef<number | null>(null);
+  const pull = useRef(0);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    // Only allow pull to refresh if we are at the very top of the page
-    if (window.scrollY > 0) return;
-    startYRef.current = e.touches[0].clientY;
+  const paint = (y: number, animate: boolean) => {
+    pull.current = y;
+    const content = contentRef.current;
+    const indicator = indicatorRef.current;
+    const track = trackRef.current;
+    if (!content || !indicator || !track) return;
+    const transition = animate ? 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)' : 'none';
+    content.style.transition = transition;
+    content.style.transform = y > 0 ? `translateY(${y}px)` : '';
+    // The spinner slides down with the content from just above the top edge.
+    track.style.transition = transition;
+    track.style.transform = `translateY(${y - MAX_PULL}px)`;
+    indicator.style.opacity = y > 10 ? '1' : '0';
+    indicator.style.transform = `rotate(${(y / THRESHOLD) * 180}deg)`;
   };
 
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (window.scrollY > 0 || isRefreshing) return;
-    
-    currentYRef.current = e.touches[0].clientY;
-    const diff = currentYRef.current - startYRef.current;
+  const atTop = () => {
+    const scroller = scrollParent(rootRef.current);
+    return (scroller ? scroller.scrollTop : window.scrollY) <= 0;
+  };
 
-    if (diff > 0) {
-      // Add resistance
-      const pullAmount = Math.min(diff * 0.4, MAX_PULL);
-      setPullY(pullAmount);
-      
-      // Prevent default scrolling when pulling down
-      if (e.cancelable) {
-        e.preventDefault();
-      }
+  const onTouchStart = (e: React.TouchEvent) => {
+    startY.current = !refreshing && atTop() ? e.touches[0].clientY : null;
+  };
+
+  const onTouchMove = (e: React.TouchEvent) => {
+    if (startY.current === null) return;
+    const diff = e.touches[0].clientY - startY.current;
+    if (diff <= 0 || !atTop()) {
+      if (pull.current) paint(0, false);
+      return;
+    }
+    paint(Math.min(diff * 0.4, MAX_PULL), false);
+  };
+
+  const onTouchEnd = async () => {
+    startY.current = null;
+    if (pull.current < THRESHOLD) {
+      paint(0, true);
+      return;
+    }
+    paint(THRESHOLD, true);
+    setRefreshing(true);
+    try {
+      router.refresh();
+      // Keep the spinner up briefly so the refresh is perceptible.
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    } finally {
+      setRefreshing(false);
+      paint(0, true);
     }
   };
-
-  const handleTouchEnd = async () => {
-    if (pullY >= THRESHOLD && !isRefreshing) {
-      setIsRefreshing(true);
-      setPullY(THRESHOLD); // Hold at threshold while refreshing
-      
-      try {
-        // Trigger actual refresh
-        router.refresh();
-        // Artificial delay for better UX
-        await new Promise(resolve => setTimeout(resolve, 1000));
-      } finally {
-        setIsRefreshing(false);
-        setPullY(0);
-      }
-    } else {
-      // Spring back to top if threshold not met
-      setPullY(0);
-    }
-  };
-
-  useEffect(() => {
-    controls.start({ y: pullY, transition: { type: 'spring', bounce: 0, duration: 0.3 } });
-  }, [pullY, controls]);
 
   return (
-    <div 
-      className="relative w-full h-full"
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
+    <div
+      ref={rootRef}
+      className="relative h-full w-full"
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={onTouchEnd}
     >
-      {/* Pull indicator */}
-      <div 
-        className="absolute left-0 right-0 top-0 flex justify-center items-end pb-4"
-        style={{ height: `${MAX_PULL}px`, transform: `translateY(-${MAX_PULL}px)` }}
+      <div
+        ref={trackRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-end justify-center pb-4"
+        style={{ height: MAX_PULL, transform: `translateY(-${MAX_PULL}px)` }}
       >
-        <motion.div
-          animate={{
-            rotate: isRefreshing ? 360 : (pullY / THRESHOLD) * 180,
-            opacity: pullY > 10 ? 1 : 0
-          }}
-          transition={{
-            rotate: isRefreshing ? { repeat: Infinity, duration: 1, ease: "linear" } : { duration: 0 }
-          }}
-          className="rounded-full bg-[var(--glass-bg)] border border-[var(--glass-border)] p-2 shadow-sm backdrop-blur-xl"
+        <div
+          ref={indicatorRef}
+          className="rounded-full border border-[var(--glass-border)] bg-[var(--glass-bg)] p-2 opacity-0 shadow-sm backdrop-blur-xl"
         >
-          <RefreshCw className="h-5 w-5 text-[var(--text-secondary)]" />
-        </motion.div>
+          <RefreshCw
+            className={`h-5 w-5 text-[var(--text-secondary)] ${refreshing ? 'animate-spin' : ''}`}
+          />
+        </div>
       </div>
 
-      {/* Content wrapper */}
-      <motion.div animate={controls}>
-        {children}
-      </motion.div>
+      <div ref={contentRef}>{children}</div>
     </div>
   );
 }

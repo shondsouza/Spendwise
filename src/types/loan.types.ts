@@ -104,6 +104,37 @@ export interface LoanSnapshot {
 }
 
 // ────────────────────────────────────────────────────────────
+// Bank Statement
+// ────────────────────────────────────────────────────────────
+
+export type StatementCategory =
+  | 'disbursement'
+  | 'interest'
+  | 'interest_reversal'
+  | 'subsidy'
+  | 'collection'
+  | 'collection_reversal'
+  | 'repayment'
+  | 'other';
+
+export interface StatementEntryInput {
+  seq: number;
+  txn_date: string; // YYYY-MM-DD
+  particulars: string;
+  debit: number;
+  credit: number;
+  balance: number; // running balance, Dr positive
+  category: StatementCategory;
+}
+
+export interface StatementEntry extends StatementEntryInput {
+  id: string;
+  loan_id: string;
+  user_id: string;
+  created_at: string;
+}
+
+// ────────────────────────────────────────────────────────────
 // Computed / Derived Types
 // ────────────────────────────────────────────────────────────
 

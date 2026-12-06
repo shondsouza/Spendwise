@@ -12,7 +12,9 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
+import { FormField } from '@/components/loans/form-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { updateLoan } from '@/app/actions/loan.actions';
@@ -20,7 +22,8 @@ import { updateLoanSchema, type UpdateLoanInput } from '@/lib/validations/loan.s
 import type { UserLoan, LoanType, InterestType } from '@/types/loan.types';
 import { LOAN_TYPE_CONFIG } from '@/types/loan.types';
 import { calculateEMI } from '@/lib/loans/emi-calculator';
-import { calculateMoratoriumOutstanding, computeMoratoriumEndDate } from '@/lib/loans/education-loan-calculator';
+import { computeMoratoriumEndDate, outstandingAtMoratoriumEnd } from '@/lib/loans/education-loan-calculator';
+import { format } from 'date-fns';
 import { formatCurrency } from '@/lib/utils/currency';
 import { cn } from '@/lib/utils/cn';
 import { Info, ChevronRight, ChevronLeft, Sparkles } from 'lucide-react';
@@ -48,7 +51,9 @@ export function EditLoanDialog({ loan, open, onOpenChange, onSuccess }: EditLoan
       lender_name: loan.lender_name,
       loan_type: loan.loan_type,
       original_principal: Number(loan.original_principal),
-      current_outstanding: Number(loan.current_outstanding),
+      // Only pre-fill a bank-statement figure; auto-derived values stay blank
+      current_outstanding: loan.outstanding_as_of_date ? Number(loan.current_outstanding) : undefined,
+      outstanding_as_of_date: loan.outstanding_as_of_date ?? '',
       interest_type: loan.interest_type,
       interest_rate: Number(loan.interest_rate),
       loan_start_date: loan.loan_start_date,
@@ -86,7 +91,18 @@ export function EditLoanDialog({ loan, open, onOpenChange, onSuccess }: EditLoan
 
     if (isEducation && courseEnd && principal && loanStart) {
       const morEnd = computeMoratoriumEndDate(courseEnd, graceMonths);
-      const outstanding = calculateMoratoriumOutstanding(principal, loanStart, morEnd, siRate);
+      // Same engine the loan page uses: statement balance (if any) or per-tranche SI
+      const typedOutstanding = Number(watch('current_outstanding'));
+      const asOf = watch('outstanding_as_of_date');
+      const outstanding = outstandingAtMoratoriumEnd({
+        ...loan,
+        original_principal: principal,
+        loan_start_date: loanStart,
+        moratorium_si_rate: siRate,
+        moratorium_end_date: format(morEnd, 'yyyy-MM-dd'),
+        current_outstanding: typedOutstanding > 0 ? typedOutstanding : principal,
+        outstanding_as_of_date: typedOutstanding > 0 ? asOf || format(new Date(), 'yyyy-MM-dd') : null,
+      });
       setPreviewOutstanding(outstanding);
       if (tenure && rate) {
         setPreviewEmi(calculateEMI(outstanding, rate, tenure));
@@ -95,7 +111,7 @@ export function EditLoanDialog({ loan, open, onOpenChange, onSuccess }: EditLoan
       setPreviewOutstanding(null);
       setPreviewEmi(calculateEMI(principal, rate, tenure));
     }
-  }, [watch, isEducation]);
+  }, [watch, isEducation, loan]);
 
   const onSubmit = async (values: UpdateLoanInput) => {
     setSubmitting(true);
@@ -186,7 +202,15 @@ export function EditLoanDialog({ loan, open, onOpenChange, onSuccess }: EditLoan
           </div>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="px-6 py-5">
+        <form
+          onSubmit={handleSubmit(onSubmit, (errs) => {
+            // Errors on earlier steps are invisible otherwise — surface them
+            const first = Object.values(errs)[0] as { message?: string } | undefined;
+            toast.error(first?.message ?? 'Please fix the highlighted fields');
+            setStep(1);
+          })}
+          className="px-6 py-5"
+        >
           {/* ── STEP 1: Basic Information ─────────────────────── */}
           {step === 1 && (
             <div className="space-y-4">
@@ -238,9 +262,22 @@ export function EditLoanDialog({ loan, open, onOpenChange, onSuccess }: EditLoan
                 <Input type="number" placeholder="480000" min={1} step={100} {...register('original_principal')} />
               </FormField>
 
-              <FormField label="Current Outstanding (₹ — optional override)" error={errors.current_outstanding?.message}>
-                <Input type="number" placeholder="Auto-calculated" min={0} step={100} {...register('current_outstanding')} />
-              </FormField>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <FormField label="Current Outstanding (₹ — from statement)" error={errors.current_outstanding?.message}>
+                  <Input
+                    type="number"
+                    placeholder="Blank = auto-calculate"
+                    min={0}
+                    step="any"
+                    {...register('current_outstanding', {
+                      setValueAs: (v) => (v === '' || v == null ? undefined : Number(v)),
+                    })}
+                  />
+                </FormField>
+                <FormField label="Outstanding As Of" error={errors.outstanding_as_of_date?.message}>
+                  <Input type="date" {...register('outstanding_as_of_date')} />
+                </FormField>
+              </div>
 
               <FormField label="Loan Start Date" error={errors.loan_start_date?.message}>
                 <Input type="date" {...register('loan_start_date')} />
@@ -263,7 +300,7 @@ export function EditLoanDialog({ loan, open, onOpenChange, onSuccess }: EditLoan
               </FormField>
 
               <FormField label="Notes (Optional)" error={errors.notes?.message}>
-                <Input placeholder="Any notes about this loan" {...register('notes')} />
+                <Textarea rows={3} placeholder="Any notes about this loan" {...register('notes')} />
               </FormField>
             </div>
           )}
@@ -505,6 +542,9 @@ export function EditLoanDialog({ loan, open, onOpenChange, onSuccess }: EditLoan
 
             {step < totalSteps ? (
               <Button
+                // Distinct keys: if React reused this element as the submit button,
+                // the click that advances to the last step would also submit.
+                key="next"
                 type="button"
                 onClick={nextStep}
                 className="gap-1.5 rounded-full bg-[var(--apple-blue)] text-white hover:bg-[#0071f0]"
@@ -513,6 +553,7 @@ export function EditLoanDialog({ loan, open, onOpenChange, onSuccess }: EditLoan
               </Button>
             ) : (
               <Button
+                key="submit"
                 type="submit"
                 disabled={submitting}
                 className="rounded-full bg-[var(--apple-blue)] text-white hover:bg-[#0071f0]"
@@ -524,25 +565,5 @@ export function EditLoanDialog({ loan, open, onOpenChange, onSuccess }: EditLoan
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function FormField({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <Label className="mb-1.5 block text-[13px] font-medium text-[var(--text-secondary)]">
-        {label}
-      </Label>
-      {children}
-      {error && <p className="mt-1 text-[11px] text-[var(--apple-red)]">{error}</p>}
-    </div>
   );
 }

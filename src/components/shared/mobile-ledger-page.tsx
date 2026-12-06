@@ -1,11 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
-  ChevronLeft,
   MoreVertical,
   Pencil,
   Plus,
@@ -47,7 +45,6 @@ interface MobileLedgerPageProps {
 }
 
 export function MobileLedgerPage({ title, entries, addAction, onDelete, onEdit, loading }: MobileLedgerPageProps) {
-  const router = useRouter();
   const isIncome = title === "Income";
   const [range, setRange] = useState<"Week" | "Month" | "Year">("Week");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -71,15 +68,8 @@ export function MobileLedgerPage({ title, entries, addAction, onDelete, onEdit, 
 
   return (
     <div className="mobile-ledger-page md:hidden">
-      <header className="mobile-ledger-header">
-        <button type="button" aria-label="Go back" onClick={() => router.back()} className="mobile-ledger-back">
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-        <h1>{title}</h1>
-        <span className={`mobile-ledger-header-icon ${isIncome ? "income" : "expense"}`}>
-          {isIncome ? <ArrowDown className="h-5 w-5" /> : <Wallet className="h-5 w-5" />}
-        </span>
-      </header>
+      {/* The app header already shows the title; this is a bottom-nav tab, so no back button. */}
+      <h1 className="sr-only">{title}</h1>
 
       <div className="mobile-ledger-range" role="tablist" aria-label="Time range">
         {(["Week", "Month", "Year"] as const).map((option) => (

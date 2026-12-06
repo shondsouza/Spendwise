@@ -27,6 +27,23 @@ const suggestions = [
 
 const newGreeting = (): ChatMessage => ({ id: 0, role: "assistant", content: GREETING, time: new Date() });
 
+// The conversation survives navigating away from the dashboard (per browser session).
+const STORAGE_KEY = "spendwise-chat";
+
+function loadMessages(): ChatMessage[] {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null") as
+      | (Omit<ChatMessage, "time"> & { time: string })[]
+      | null;
+    if (Array.isArray(saved) && saved.length) {
+      return saved.map((message) => ({ ...message, time: new Date(message.time) }));
+    }
+  } catch {
+    /* corrupt or unavailable storage: start fresh */
+  }
+  return [newGreeting()];
+}
+
 /** **bold** and `- ` / `• ` bullet lists: enough for the assistant's replies, with no HTML injection. */
 function renderInline(text: string) {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
@@ -98,12 +115,27 @@ export function DashboardChat() {
   const [input, setInput] = useState("");
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [newGreeting()]);
+  // Rendered client-only (ssr: false), so sessionStorage is available here.
+  const [messages, setMessages] = useState<ChatMessage[]>(loadMessages);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastQuestion = useRef("");
 
-  useEffect(() => setMounted(true), []);
+  // On phones the floating button would sit on top of the amounts column, so
+  // the chat opens from a button in the app header (see DashboardShell).
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setMounted(true);
+    setHeaderSlot(document.getElementById("mobile-header-actions"));
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-40)));
+    } catch {
+      /* storage full or blocked */
+    }
+  }, [messages]);
 
   // Keep the newest message in view
   useEffect(() => {
@@ -199,19 +231,55 @@ export function DashboardChat() {
   const lastMessage = messages[messages.length - 1];
   const canRetry = !isPending && lastMessage?.isError && lastQuestion.current;
 
-  return createPortal(
-    <div className="fixed bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+16px)] right-4 z-40 md:bottom-8 md:right-8">
+  const headerButton = headerSlot
+    ? createPortal(
+        <button
+          type="button"
+          aria-label={open ? "Close SpendWise assistant" : "Open SpendWise assistant"}
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+          className="mobile-notification-button text-[var(--apple-blue)]"
+        >
+          <Sparkles className="h-5 w-5" />
+        </button>,
+        headerSlot
+      )
+    : null;
+
+  return (
+    <>
+    {headerButton}
+    {createPortal(
+    <div className="fixed bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+16px)] right-4 z-[60] md:bottom-8 md:right-8">
       <AnimatePresence>
+        {open && (
+          <motion.div
+            key="backdrop"
+            aria-hidden
+            onClick={() => setOpen(false)}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-[2px] md:hidden"
+          />
+        )}
         {open && (
           <motion.section
             key="panel"
             aria-label="SpendWise AI"
-            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.96 }}
+            role="dialog"
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
             transition={{ type: "spring", damping: 28, stiffness: 340 }}
             style={{ transformOrigin: "bottom right" }}
-            className="dialog mb-3 flex h-[min(640px,calc(100dvh-180px))] w-[min(430px,calc(100vw-32px))] flex-col overflow-hidden !rounded-[28px] !p-0 md:h-[min(640px,calc(100vh-120px))]"
+            className={cn(
+              "dialog flex flex-col overflow-hidden !p-0",
+              // Phones: a full-height sheet above the bottom nav and header.
+              "fixed inset-x-0 bottom-0 top-[max(env(safe-area-inset-top),10px)] z-[61] !rounded-b-none !rounded-t-[28px]",
+              // Desktop: the floating card above the launcher.
+              "md:static md:mb-3 md:h-[min(640px,calc(100vh-120px))] md:w-[430px] md:!rounded-[28px]"
+            )}
           >
             {/* Header */}
             <header className="flex items-center justify-between gap-3 border-b border-[var(--separator)] px-5 py-4">
@@ -289,7 +357,7 @@ export function DashboardChat() {
                             type="button"
                             onClick={() => copyMessage(message)}
                             aria-label="Copy reply"
-                            className="inline-flex items-center gap-1 rounded-md opacity-0 transition-opacity hover:text-[var(--text-primary)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)] group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                            className="-my-2 inline-flex min-h-[32px] items-center gap-1 rounded-md px-1 opacity-0 transition-opacity hover:text-[var(--text-primary)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)] group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                           >
                             {copiedId === message.id ? (
                               <>
@@ -322,16 +390,24 @@ export function DashboardChat() {
             </div>
 
             {/* Composer */}
-            <div className="border-t border-[var(--separator)] px-4 pb-4 pt-3">
-              {onlyGreeting && (
-                <div className="mb-3 flex flex-wrap gap-2" aria-label="Suggested questions">
+            <div className="border-t border-[var(--separator)] px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 md:pb-4">
+              {!input && !isPending && (
+                <div
+                  className={cn(
+                    "mb-3 flex gap-2",
+                    onlyGreeting
+                      ? "flex-wrap"
+                      : "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  )}
+                  aria-label="Suggested questions"
+                >
                   {suggestions.map((suggestion) => (
                     <button
                       key={suggestion}
                       type="button"
                       disabled={isPending}
                       onClick={() => submitQuestion(suggestion)}
-                      className="lg-btn-glass rounded-full px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-primary)] transition-all hover:text-[var(--apple-blue)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)] disabled:opacity-50"
+                      className="lg-btn-glass shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-primary)] transition-all hover:text-[var(--apple-blue)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)] disabled:opacity-50"
                     >
                       {suggestion}
                     </button>
@@ -348,7 +424,7 @@ export function DashboardChat() {
                   maxLength={500}
                   placeholder="Ask about your finances…"
                   aria-label="Ask about your finances"
-                  className="max-h-28 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[14px] leading-snug text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
+                  className="max-h-28 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[16px] leading-snug md:text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
                 />
                 <button
                   type="submit"
@@ -360,7 +436,8 @@ export function DashboardChat() {
                 </button>
               </form>
               <p className="mt-2 text-center text-[11px] text-[var(--text-tertiary)]">
-                Answers come from your SpendWise data. Enter to send, Shift+Enter for a new line.
+                Answers come from your SpendWise data.
+                <span className="hidden md:inline"> Enter to send, Shift+Enter for a new line.</span>
               </p>
             </div>
           </motion.section>
@@ -372,7 +449,10 @@ export function DashboardChat() {
         aria-label={open ? "Close SpendWise assistant" : "Open SpendWise assistant"}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className="lg-btn-primary relative ml-auto flex h-12 w-12 items-center justify-center rounded-full text-white transition-all hover:scale-105 active:scale-95 md:h-14 md:w-14"
+        className={cn(
+          "lg-btn-primary relative ml-auto h-12 w-12 items-center justify-center rounded-full text-white transition-all hover:scale-105 active:scale-95 md:flex md:h-14 md:w-14",
+          headerSlot ? "hidden" : "flex"
+        )}
       >
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
@@ -389,5 +469,7 @@ export function DashboardChat() {
       </button>
     </div>,
     document.body
+    )}
+    </>
   );
 }

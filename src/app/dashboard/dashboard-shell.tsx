@@ -6,10 +6,8 @@ import { BrandLogo } from "@/components/shared/brand-logo";
 import Link from "next/link";
 import {
   X,
-  Bell,
   LogOut,
   FolderTree,
-  Settings,
   Target,
   Handshake,
   Building2,
@@ -17,7 +15,9 @@ import {
   CreditCard,
   Wallet,
   PieChart,
-  MoreHorizontal,
+  LayoutGrid,
+  Home,
+  Plus,
 } from "lucide-react";
 
 import { Sidebar } from "@/components/shared/sidebar";
@@ -29,7 +29,12 @@ import { useHaptic } from "@/hooks/use-haptic";
 
 import { cn } from "@/lib/utils/cn";
 import { createClient } from "@/lib/supabase/client";
-import { SpendwiseTour } from "@/components/dashboard/spendwise-tour";
+import dynamic from "next/dynamic";
+
+// Shown once per user, so its code (and framer-motion) loads only when needed.
+const SpendwiseTour = dynamic(() =>
+  import("@/components/dashboard/spendwise-tour").then((m) => m.SpendwiseTour)
+);
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -37,19 +42,20 @@ interface DashboardShellProps {
 }
 
 const mainNav = [
-  { href: "/dashboard", label: "Home", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Home", icon: Home },
   { href: "/dashboard/expenses", label: "Expenses", icon: CreditCard },
   { href: "/dashboard/income", label: "Income", icon: Wallet },
   { href: "/dashboard/analytics", label: "Analytics", icon: PieChart },
 ];
 
+// Settings lives behind the avatar in the mobile header.
 const moreNav = [
+  { href: "/dashboard/analytics", label: "Analytics", icon: PieChart },
   { href: "/dashboard/lent", label: "Lent Money", icon: Handshake },
   { href: "/dashboard/borrowed", label: "Borrowed", icon: Handshake },
   { href: "/dashboard/loan", label: "Loans", icon: Building2 },
   { href: "/dashboard/budgets", label: "Budgets", icon: Target },
   { href: "/dashboard/categories", label: "Categories", icon: FolderTree },
-  { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
 const sidebarNav = [
@@ -111,6 +117,9 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
   };
 
   const isMoreActive = moreNav.some((item) => isActive(item.href));
+  // Exactly one bottom tab is highlighted: while the More menu is open it owns
+  // the highlight, so the tab for the current page steps back.
+  const isTabActive = (href: string) => !moreOpen && isActive(href);
   const pageTitle = getPageTitle(pathname);
   const userInitial = (userName || "U").charAt(0).toUpperCase();
 
@@ -294,9 +303,18 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
             </span>
           </Link>
 
-          <button aria-label="Notifications" className="mobile-notification-button">
-            <Bell className="h-5 w-5" />
-          </button>
+          {/* Pages can portal extra header buttons into this slot (e.g. the AI chat). */}
+          <div className="flex flex-shrink-0 items-center gap-2">
+            <div id="mobile-header-actions" className="contents" />
+            <Link
+              href="/dashboard/settings"
+              aria-label="Account settings"
+              className="mobile-notification-button text-[16px] font-bold !text-white"
+              style={{ background: "var(--gradient-blue)" }}
+            >
+              {userInitial}
+            </Link>
+          </div>
         </header>
 
         <PWAInstallBanner />
@@ -312,7 +330,7 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
         <nav className="bottom-nav mobile-dock md:hidden" aria-label="Primary navigation">
           <div className="bottom-nav-inner">
             {mainNav.slice(0, 2).map((item) => {
-              const active = isActive(item.href);
+              const active = isTabActive(item.href);
               const Icon = item.icon;
               return (
                 <Link
@@ -350,26 +368,31 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
                   className="mobile-add-button"
                   onClick={() => haptic("medium")}
                 >
-                  <span>+</span>
+                  <span>
+                    <Plus className="h-7 w-7" strokeWidth={2.4} />
+                  </span>
                   <small>Add</small>
                 </button>
               }
             />
             <Link
               href="/dashboard/income"
-              aria-current={pathname.startsWith("/dashboard/income") ? "page" : undefined}
+              aria-current={isTabActive("/dashboard/income") ? "page" : undefined}
               className={cn(
                 "bottom-nav-item",
-                pathname.startsWith("/dashboard/income") && "active",
+                isTabActive("/dashboard/income") && "active",
                 "active:scale-95 transition-transform duration-200"
               )}
-              onClick={() => haptic("light")}
+              onClick={() => {
+                haptic("light");
+                if (moreOpen) setMoreOpen(false);
+              }}
             >
               <div className="nav-icon-wrap">
                 <Wallet
                   className={cn(
                     "h-[22px] w-[22px]",
-                    pathname.startsWith("/dashboard/income") ? "stroke-[2.5px]" : "stroke-[1.8px]"
+                    isTabActive("/dashboard/income") ? "stroke-[2.5px]" : "stroke-[1.8px]"
                   )}
                 />
               </div>
@@ -390,14 +413,14 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
               )}
             >
               <div className="nav-icon-wrap">
-                <MoreHorizontal
+                <LayoutGrid
                   className={cn(
                     "h-[22px] w-[22px]",
                     isMoreActive || moreOpen ? "stroke-[2.5px]" : "stroke-[1.8px]"
                   )}
                 />
               </div>
-              <span className="nav-label">Profile</span>
+              <span className="nav-label">More</span>
               <span className="nav-pill" />
             </button>
           </div>

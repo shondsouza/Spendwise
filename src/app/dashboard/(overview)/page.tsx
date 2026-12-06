@@ -9,7 +9,7 @@ import ChartsClient from "@/components/dashboard/charts-client";
 import { AddExpenseDialog } from "@/components/expenses/add-expense-dialog";
 import { AddIncomeDialog } from "@/components/income/add-income-dialog";
 import { ArrowDownLeft, Plus } from "lucide-react";
-import { DashboardChat } from "@/components/dashboard/dashboard-chat";
+import { DashboardChatLazy } from "@/components/dashboard/dashboard-chat-lazy";
 import { canUseChatbot } from "@/lib/constants/chatbot";
 
 export const dynamic = "force-dynamic";
@@ -235,7 +235,7 @@ export default async function DashboardPage() {
           <RecentTransactions transactions={allTransactions} />
         </section>
       </div>
-      {canUseChatbot(user.email) && <DashboardChat />}
+      {canUseChatbot(user.email) && <DashboardChatLazy />}
     </div>
   );
 }

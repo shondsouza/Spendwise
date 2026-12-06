@@ -7,6 +7,7 @@ import { formatDate } from '@/lib/utils/date';
 import { cn } from '@/lib/utils/cn';
 import type { UserLoan } from '@/types/loan.types';
 import { getEducationLoanPhase } from '@/lib/loans/education-loan-calculator';
+import { formatTimeRemaining } from '@/lib/loans/loan-calculator';
 import { LoanProgressBar } from './loan-progress-bar';
 
 interface MoratoriumDashboardProps {
@@ -229,20 +230,4 @@ function MoratoriumStat({
       )}
     </div>
   );
-}
-
-// ────────────────────────────────────────────────────────────
-// Helpers
-// ────────────────────────────────────────────────────────────
-
-function formatTimeRemaining(from: Date, to: Date): string {
-  const totalMs = to.getTime() - from.getTime();
-  if (totalMs <= 0) return 'Ending soon';
-  const totalMonths = Math.floor(totalMs / (30.44 * 24 * 3600 * 1000));
-  const years = Math.floor(totalMonths / 12);
-  const months = totalMonths % 12;
-  const parts: string[] = [];
-  if (years > 0) parts.push(`${years} Year${years > 1 ? 's' : ''}`);
-  if (months > 0) parts.push(`${months} Month${months > 1 ? 's' : ''}`);
-  return parts.join(' ') || '< 1 Month';
 }

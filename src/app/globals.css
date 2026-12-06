@@ -1878,6 +1878,54 @@ select:focus {
   }
 }
 
+/* Phones: every Radix dialog becomes a bottom sheet — reachable with a thumb and
+   never clipped by the on-screen keyboard. Done here rather than per dialog
+   because callers pass their own width/radius classes. */
+@keyframes sheetUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes sheetDown {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
+@media (max-width: 767px) {
+  .dialog[role="dialog"][data-state] {
+    --tw-translate-x: 0 !important;
+    --tw-translate-y: 0 !important;
+    top: auto !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: 92dvh !important;
+    border-bottom: 0 !important;
+    border-radius: 28px 28px 0 0 !important;
+    padding-bottom: max(env(safe-area-inset-bottom), 0px);
+    overscroll-behavior: contain;
+  }
+  .dialog[role="dialog"][data-state="open"] {
+    animation: sheetUp 0.34s var(--ease-out-expo) both !important;
+  }
+  .dialog[role="dialog"][data-state="closed"] {
+    animation: sheetDown 0.22s ease-in both !important;
+  }
+  /* Grabber */
+  .dialog[role="dialog"][data-state]::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    margin-left: -18px;
+    border-radius: 999px;
+    background: rgba(120, 120, 128, 0.35);
+    pointer-events: none;
+  }
+}
+
 @media (max-width: 390px) {
   .dashboard-hero-actions > div {
     grid-template-columns: 1fr;
@@ -1956,6 +2004,14 @@ select:focus {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
+}
+
+/* Grid columns default to `auto`, which grows to fit the longest unwrapped
+   line (a long description) and pushes cards past the screen edge. */
+.mobile-dashboard,
+.mobile-ledger-page,
+.mobile-ledger-entries {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .mobile-ledger-page {
@@ -2204,20 +2260,29 @@ select:focus {
   display: flex;
   gap: 4px;
 }
-.mobile-ledger-entry-actions button {
+.mobile-ledger-entry-actions > button {
   display: grid;
-  width: 25px;
-  height: 25px;
-  min-height: 25px;
+  width: 36px;
+  height: 32px;
+  min-height: 32px;
+  margin-right: -6px;
   place-items: center;
   border: 0;
-  border-radius: 8px;
-  background: rgba(120, 120, 128, 0.1);
+  border-radius: 10px;
+  background: transparent;
   color: var(--text-secondary);
 }
-.mobile-ledger-entry-actions button:last-child {
-  color: var(--apple-red);
-  background: rgba(255, 59, 48, 0.1);
+.mobile-ledger-entry-actions > button:active {
+  background: rgba(120, 120, 128, 0.14);
+}
+/* Edit / Delete menu: full-size touch rows. */
+.mobile-ledger-entry-actions .glass-menu {
+  display: grid;
+  min-width: 140px;
+}
+.mobile-ledger-entry-actions .glass-menu button {
+  min-height: 44px;
+  font-size: 14px;
 }
 .mobile-ledger-empty {
   display: grid;

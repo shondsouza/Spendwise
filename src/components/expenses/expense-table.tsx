@@ -13,22 +13,12 @@ import { Trash2, Edit2, MoreVertical } from "lucide-react";
 import { AmountDisplay } from "@/components/shared/amount-display";
 import { CategoryBadge } from "@/components/shared/category-badge";
 import { formatDate, formatDateShort } from "@/lib/utils/date";
-import { EXPENSE_CATEGORIES } from "@/lib/constants/config";
+import { getCategoryMeta } from "@/lib/utils/category-meta";
 
 interface ExpenseTableProps {
   expenses: Expense[];
   onEdit?: (expense: Expense) => void;
   onDelete?: (id: string) => void;
-}
-
-function getCategoryEmoji(category: string): string {
-  const found = EXPENSE_CATEGORIES.find((c) => c.value === category || c.label === category);
-  return found?.emoji || "💳";
-}
-
-function getCategoryColor(category: string): string {
-  const found = EXPENSE_CATEGORIES.find((c) => c.value === category || c.label === category);
-  return found?.color || "#ff3b30";
 }
 
 export function ExpenseTable({ expenses, onEdit, onDelete }: ExpenseTableProps) {
@@ -39,8 +29,7 @@ export function ExpenseTable({ expenses, onEdit, onDelete }: ExpenseTableProps) 
       {/* Mobile: card rows */}
       <div className="md:hidden divide-y divide-[var(--separator)]">
       {expenses.map((expense) => {
-          const emoji = getCategoryEmoji(expense.category);
-          const color = getCategoryColor(expense.category);
+          const { emoji, color } = getCategoryMeta(expense.category, "expense");
           return (
             <div key={expense.id} className="tx-card group">
               {/* Left color accent strip */}
@@ -120,8 +109,7 @@ export function ExpenseTable({ expenses, onEdit, onDelete }: ExpenseTableProps) 
           </TableHeader>
           <TableBody>
             {expenses.map((expense, i) => {
-              const emoji = getCategoryEmoji(expense.category);
-              const color = getCategoryColor(expense.category);
+              const { emoji, color } = getCategoryMeta(expense.category, "expense");
               return (
                 <TableRow key={expense.id} className={`group transition-colors ${i % 2 === 0 ? '' : 'bg-[rgba(120,120,128,0.02)]'} hover:bg-[rgba(0,122,255,0.03)]`}>
                   <TableCell className="pl-5 text-[13px] text-[var(--text-tertiary)] tracking-[-0.1px]">

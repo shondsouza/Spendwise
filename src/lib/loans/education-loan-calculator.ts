@@ -80,6 +80,59 @@ export function calculateMoratoriumOutstanding(
 }
 
 /**
+ * Projects a bank-statement balance forward with simple interest.
+ *
+ * Banks charge moratorium SI on the principal only, never on interest that has
+ * already been debited, so the projection is:
+ *   balance(to) = balance(from) + principal_disbursed_by(from) × r × t
+ *               + Σ later tranches × (1 + r × t_tranche)
+ */
+export function projectStatementBalance(
+  loan: UserLoan,
+  balance: number,
+  from: Date,
+  to: Date,
+  annualSiRate: number,
+): number {
+  if (!isAfter(to, from)) return balance;
+  const rate = annualSiRate / 100;
+  const paidPrincipal = Number(loan.total_principal_paid ?? 0);
+  const tranches = loan.disbursements ?? [];
+
+  let principalAtSnapshot: number;
+  let projected = balance;
+
+  if (tranches.length > 0) {
+    principalAtSnapshot = 0;
+    for (const d of tranches) {
+      const dDate = parseISO(d.date);
+      if (isAfter(dDate, to)) continue;
+      if (isAfter(dDate, from)) {
+        // Tranche released after the statement date: not in the balance yet
+        const years = Math.max(0, differenceInDays(to, dDate)) / 365.25;
+        projected += d.amount * (1 + rate * years);
+      } else {
+        principalAtSnapshot += d.amount;
+      }
+    }
+  } else {
+    principalAtSnapshot = Number(loan.original_principal);
+  }
+
+  principalAtSnapshot = Math.max(0, principalAtSnapshot - paidPrincipal);
+  const years = differenceInDays(to, from) / 365.25;
+  projected += principalAtSnapshot * rate * years;
+  return Math.round(projected * 100) / 100;
+}
+
+/** A stored outstanding counts as a bank figure only when it carries an as-of date. */
+function statementSnapshot(loan: UserLoan): { balance: number; date: Date } | null {
+  const raw = loan.current_outstanding ? Number(loan.current_outstanding) : 0;
+  if (raw <= 0 || !loan.outstanding_as_of_date) return null;
+  return { balance: raw, date: parseISO(loan.outstanding_as_of_date) };
+}
+
+/**
  * Computes the moratorium end date:
  *   moratorium_end = course_end + grace_period_months
  */
@@ -117,38 +170,13 @@ export function outstandingAtMoratoriumEnd(loan: UserLoan): number {
   }
 
   const morEndDate = parseISO(loan.moratorium_end_date);
-  const today = new Date();
 
-  // ── Priority 1: User-supplied current_outstanding is authoritative ──────
-  //
-  // We treat current_outstanding as a real bank-statement value when either:
-  //   a) outstanding_as_of_date is explicitly set (user manually verified), OR
-  //   b) current_outstanding > original_principal (SI has already accrued into it —
-  //      this value must have come from the bank, not been auto-calculated)
-  //
-  // In both cases we project it forward from the snapshot date to moratorium end.
-  const rawOutstanding = loan.current_outstanding ? Number(loan.current_outstanding) : 0;
-  const hasUserOutstanding =
-    rawOutstanding > 0 &&
-    (loan.outstanding_as_of_date != null || rawOutstanding > principal);
-
-  if (hasUserOutstanding) {
-    // Determine the "as of" date for the snapshot.
-    // Use outstanding_as_of_date if set, otherwise assume "today".
-    const snapshotDate = loan.outstanding_as_of_date
-      ? parseISO(loan.outstanding_as_of_date)
-      : today;
-
-    // If the snapshot date is already past moratorium end, the value IS the EMI base.
-    if (!isBefore(snapshotDate, morEndDate)) {
-      return rawOutstanding;
-    }
-
-    // Project forward from snapshot date to moratorium end using SI.
-    const days = Math.max(0, differenceInDays(morEndDate, snapshotDate));
-    const years = days / 365.25;
-    const projected = rawOutstanding * (1 + (siRate / 100) * years);
-    return Math.round(projected * 100) / 100;
+  // ── Priority 1: Bank-statement balance (has an as-of date) ──────────────
+  // Project it to moratorium end with SI on principal only.
+  const snapshot = statementSnapshot(loan);
+  if (snapshot) {
+    if (!isBefore(snapshot.date, morEndDate)) return snapshot.balance;
+    return projectStatementBalance(loan, snapshot.balance, snapshot.date, morEndDate, siRate);
   }
 
   // ── Priority 2: Disbursement-based per-tranche SI to moratorium_end ──────
@@ -230,36 +258,13 @@ export function getEducationLoanPhase(
 
   // ── PHASE: During moratorium (asOf < moratoriumEnd) ──────
   if (moratoriumEnd && isBefore(asOf, moratoriumEnd)) {
-    // Current outstanding today:
-    //
-    // If current_outstanding > original_principal, the value already reflects
-    // accrued SI (it came from a bank statement). Project it forward to asOf
-    // using SI from the known snapshot date.
-    //
-    // Otherwise fall back to computing from disbursements / original principal.
+    // Current outstanding today: a bank-statement balance projected forward
+    // (SI on principal only), otherwise per-tranche SI from disbursements.
     let currentOutstanding: number;
 
-    const rawOutstanding = loan.current_outstanding ? Number(loan.current_outstanding) : 0;
-    const hasUserOutstanding =
-      rawOutstanding > 0 &&
-      (loan.outstanding_as_of_date != null || rawOutstanding > principal);
-
-    if (hasUserOutstanding) {
-      const snapshotDate = loan.outstanding_as_of_date
-        ? parseISO(loan.outstanding_as_of_date)
-        : asOf; // treat the value as valid right now — no further projection needed
-
-      if (!isAfter(asOf, snapshotDate)) {
-        // asOf is at or before the snapshot — just use the snapshot value directly
-        currentOutstanding = rawOutstanding;
-      } else {
-        // Project from snapshot date forward to asOf using SI
-        const days = Math.max(0, differenceInDays(asOf, snapshotDate));
-        const years = days / 365.25;
-        currentOutstanding = Math.round(
-          rawOutstanding * (1 + (siRate / 100) * years) * 100,
-        ) / 100;
-      }
+    const snapshot = statementSnapshot(loan);
+    if (snapshot) {
+      currentOutstanding = projectStatementBalance(loan, snapshot.balance, snapshot.date, asOf, siRate);
     } else {
       currentOutstanding = calculateMoratoriumOutstanding(
         principal,

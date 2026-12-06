@@ -3,8 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { createLoanSchema, updateLoanSchema, addPaymentSchema } from '@/lib/validations/loan.schema';
-import type { UserLoan, LoanPayment, LoanSnapshot } from '@/types/loan.types';
-import { computeMoratoriumEndDate, calculateMoratoriumOutstanding } from '@/lib/loans/education-loan-calculator';
+import type { UserLoan, LoanPayment, LoanSnapshot, StatementEntry, StatementEntryInput, StatementCategory } from '@/types/loan.types';
+import { computeMoratoriumEndDate, calculateMoratoriumOutstanding, outstandingAtMoratoriumEnd } from '@/lib/loans/education-loan-calculator';
 import { calculateEMI, splitPayment } from '@/lib/loans/emi-calculator';
 import { format, parseISO } from 'date-fns';
 
@@ -250,27 +250,36 @@ export async function updateLoan(id: string, formData: FormData) {
   let updates: Record<string, unknown> = { ...d, moratorium_end_date: moratoriumEndDate };
   delete updates['id'];
 
-  // Recalculate current_outstanding for education loans if moratorium changed
-  if (
-    (d.interest_type === 'hybrid' || d.loan_type === 'education') &&
-    moratoriumEndDate &&
-    d.loan_start_date &&
-    d.original_principal
-  ) {
-    const siRate = d.moratorium_si_rate ?? d.interest_rate ?? 0;
-    const outstanding = calculateMoratoriumOutstanding(
-      Number(d.original_principal),
-      d.loan_start_date,
-      moratoriumEndDate,
-      Number(siRate),
-    );
-    updates.current_outstanding = outstanding;
-    updates.accrued_interest = Math.max(0, outstanding - Number(d.original_principal));
+  // Education loans: same outstanding rules as createLoan.
+  //   A. A typed outstanding is a bank-statement figure → keep it, with its as-of date.
+  //   B. Blank → store principal with no as-of date so the engine derives it per tranche.
+  if (d.interest_type === 'hybrid' || d.loan_type === 'education') {
+    const { data: existing } = await supabase
+      .from('user_loans')
+      .select('*')
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .single();
+    if (!existing) return { data: null, error: 'Loan not found' };
 
-    // Recalculate EMI with new base
+    const principal = Number(d.original_principal ?? existing.original_principal);
+    if (d.current_outstanding !== undefined && d.current_outstanding > 0) {
+      updates.current_outstanding = d.current_outstanding;
+      updates.outstanding_as_of_date =
+        d.outstanding_as_of_date || new Date().toISOString().split('T')[0];
+      updates.accrued_interest = Math.max(0, d.current_outstanding - principal);
+    } else {
+      updates.current_outstanding = principal;
+      updates.outstanding_as_of_date = null;
+      updates.accrued_interest = 0;
+    }
+
+    // Recalculate EMI from the projected base when no EMI amount is given
     if (d.loan_tenure_months && d.loan_tenure_months > 0 && !d.emi_amount) {
+      const merged = { ...existing, ...updates } as UserLoan;
+      const base = outstandingAtMoratoriumEnd(merged);
       const ciRate = d.ci_rate ?? d.interest_rate ?? 0;
-      updates.emi_amount = calculateEMI(outstanding, Number(ciRate), d.loan_tenure_months);
+      updates.emi_amount = calculateEMI(base, Number(ciRate), d.loan_tenure_months);
     }
   }
 
@@ -542,4 +551,123 @@ export async function getAllLoanPayments(): Promise<{ data: Record<string, LoanP
   }
 
   return { data: grouped, error: null };
+}
+
+// ────────────────────────────────────────────────────────────
+// BANK STATEMENT
+// ────────────────────────────────────────────────────────────
+
+const STATEMENT_CATEGORIES: StatementCategory[] = [
+  'disbursement', 'interest', 'interest_reversal', 'subsidy',
+  'collection', 'collection_reversal', 'repayment', 'other',
+];
+
+export async function getAllStatementEntries(): Promise<{ data: Record<string, StatementEntry[]> | null; error: string | null }> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+
+  const { data, error } = await supabase
+    .from('loan_statement_entries')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('seq', { ascending: true });
+
+  if (error) return { data: null, error: error.message };
+
+  const grouped: Record<string, StatementEntry[]> = {};
+  for (const row of data as StatementEntry[]) {
+    (grouped[row.loan_id] ??= []).push(row);
+  }
+  return { data: grouped, error: null };
+}
+
+/**
+ * Replaces a loan's statement with the given rows. Optionally sets the loan's
+ * outstanding to the statement's closing balance (as of its last date).
+ */
+export async function importLoanStatement(
+  loanId: string,
+  rows: StatementEntryInput[],
+  options: { syncOutstanding?: boolean } = {},
+): Promise<{ data: { count: number } | null; error: string | null }> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+
+  if (!Array.isArray(rows) || rows.length === 0) return { data: null, error: 'No statement rows to import' };
+  if (rows.length > 5000) return { data: null, error: 'Statement is too long (max 5000 rows)' };
+
+  for (const [i, r] of rows.entries()) {
+    const ok =
+      /^\d{4}-\d{2}-\d{2}$/.test(r.txn_date) &&
+      typeof r.particulars === 'string' && r.particulars.length <= 500 &&
+      [r.debit, r.credit, r.balance].every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+      r.debit >= 0 && r.credit >= 0 &&
+      STATEMENT_CATEGORIES.includes(r.category);
+    if (!ok) return { data: null, error: `Row ${i + 1} is invalid` };
+  }
+
+  const { data: loan } = await supabase
+    .from('user_loans')
+    .select('id, original_principal')
+    .eq('id', loanId)
+    .eq('user_id', user.id)
+    .single();
+  if (!loan) return { data: null, error: 'Loan not found' };
+
+  const { error: delError } = await supabase
+    .from('loan_statement_entries')
+    .delete()
+    .eq('loan_id', loanId)
+    .eq('user_id', user.id);
+  if (delError) return { data: null, error: delError.message };
+
+  const { error: insError } = await supabase.from('loan_statement_entries').insert(
+    rows.map((r, i) => ({
+      loan_id: loanId,
+      user_id: user.id,
+      seq: i + 1,
+      txn_date: r.txn_date,
+      particulars: r.particulars,
+      debit: r.debit,
+      credit: r.credit,
+      balance: r.balance,
+      category: r.category,
+    })),
+  );
+  if (insError) return { data: null, error: insError.message };
+
+  if (options.syncOutstanding) {
+    const last = rows[rows.length - 1];
+    const { error: updError } = await supabase
+      .from('user_loans')
+      .update({
+        current_outstanding: last.balance,
+        outstanding_as_of_date: last.txn_date,
+        accrued_interest: Math.max(0, last.balance - Number(loan.original_principal)),
+      })
+      .eq('id', loanId)
+      .eq('user_id', user.id);
+    if (updError) return { data: null, error: updError.message };
+  }
+
+  revalidatePath('/dashboard/loan');
+  return { data: { count: rows.length }, error: null };
+}
+
+export async function clearLoanStatement(loanId: string): Promise<{ success: boolean; error: string | null }> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || user.is_anonymous) return { success: false, error: 'Unauthorized' };
+
+  const { error } = await supabase
+    .from('loan_statement_entries')
+    .delete()
+    .eq('loan_id', loanId)
+    .eq('user_id', user.id);
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath('/dashboard/loan');
+  return { success: true, error: null };
 }
