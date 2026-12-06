@@ -331,9 +331,12 @@ export default function LoginPage() {
           <h1 className="text-[34px] font-semibold leading-[1.1] tracking-[-0.025em] text-[var(--text-primary)]">
             Check your email
           </h1>
-          <p className="mx-auto mt-3 max-w-[300px] text-[15px] leading-snug text-[var(--text-secondary)]">
-            Enter the {CODE_LENGTH}-digit code we sent to{" "}
-            <span className="break-all text-[var(--text-primary)]">{email}</span>.
+          <p className="mx-auto mt-3 max-w-[320px] text-[15px] leading-snug text-[var(--text-secondary)]">
+            Enter the {CODE_LENGTH}-digit code we sent to
+            {/* Own line so the address stays in one piece; only breaks if it truly cannot fit. */}
+            <span className="mt-1 block font-medium text-[var(--text-primary)] [overflow-wrap:anywhere]">
+              {email}
+            </span>
           </p>
         </div>
       )}
