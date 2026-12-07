@@ -1,5 +1,6 @@
-// Run: npx tsx --tsconfig tsconfig.json src/lib/loans/education-loan-calculator.test.ts
+// Run: npm test
 import assert from 'node:assert/strict';
+import { test } from 'vitest';
 import { parseISO } from 'date-fns';
 import {
   calculateMoratoriumOutstanding,
@@ -9,12 +10,6 @@ import {
 } from './education-loan-calculator';
 import type { UserLoan } from '@/types/loan.types';
 
-let passed = 0;
-function test(name: string, fn: () => void) {
-  fn();
-  passed++;
-  console.log(`  ✓ ${name}`);
-}
 const near = (a: number, b: number, eps = 0.01) =>
   assert.ok(Math.abs(a - b) <= eps, `expected ${b}, got ${a}`);
 
@@ -124,4 +119,3 @@ test('current outstanding during moratorium follows the statement snapshot', () 
   near(phase.outstandingAtEmiStart, 586963.81);
 });
 
-console.log(`All ${passed} education loan calculator tests passed.`);

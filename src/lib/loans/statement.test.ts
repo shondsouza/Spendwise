@@ -1,5 +1,6 @@
-// Run: npx tsx --tsconfig tsconfig.json src/lib/loans/statement.test.ts
+// Run: npm test
 import assert from 'node:assert/strict';
+import { test } from 'vitest';
 import {
   classifyStatementLine,
   findBalanceMismatches,
@@ -8,12 +9,6 @@ import {
 } from './statement';
 import type { StatementEntry } from '@/types/loan.types';
 
-let passed = 0;
-function test(name: string, fn: () => void) {
-  fn();
-  passed++;
-  console.log(`  ✓ ${name}`);
-}
 
 console.log('Running statement tests...');
 
@@ -133,4 +128,3 @@ test('summary reconciles disbursed + interest − subsidy − own payments = clo
   );
 });
 
-console.log(`All ${passed} statement tests passed.`);
