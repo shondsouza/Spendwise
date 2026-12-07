@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Expense, Income, Category, Budget } from "@/types";
@@ -23,7 +23,14 @@ import { ArrowLeft, FolderOpen, Target, Pencil, Trash2, X, Check } from "lucide-
 import { Button } from "@/components/ui/button";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/constants/config";
 import { getBudgetCategoryKey, getCategoryAliases } from "@/lib/utils/category-aliases";
-import { confirmIfNeeded } from "@/lib/preferences";
+import {
+  confirmIfNeeded,
+  DEFAULT_PREFERENCES,
+  getPreferences,
+  subscribePreferences,
+} from "@/lib/preferences";
+import { getCurrencySymbol } from "@/components/dashboard/currency-format";
+import { groupMonthlyStats } from "./monthly-stats";
 
 interface CategoryInfo {
   name: string;
@@ -115,6 +122,9 @@ export default function CategoryDetailPage() {
   const [limitValue, setLimitValue] = useState("");
   const [savingLimit, setSavingLimit] = useState(false);
   const categoryParam = decodeURIComponent(params.id as string);
+  // Re-render when currency / hide-amount preferences change
+  useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
+  const currencySymbol = getCurrencySymbol();
 
   const now = new Date();
   const currentMonth = now.getMonth() + 1;
@@ -400,32 +410,9 @@ export default function CategoryDetailPage() {
       ...inc,
       type: "income" as const,
     })),
-  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  ].sort((a, b) => b.date.localeCompare(a.date));
 
-  const monthlyStats = React.useMemo(() => {
-    const stats: Record<string, { expenses: number; income: number; sortDate: number }> = {};
-    
-    allTransactions.forEach((t) => {
-      const date = new Date(t.date);
-      const monthYear = date.toLocaleDateString("en-US", { month: "short", year: "numeric" });
-      if (!stats[monthYear]) {
-        stats[monthYear] = {
-          expenses: 0,
-          income: 0,
-          sortDate: new Date(date.getFullYear(), date.getMonth(), 1).getTime(),
-        };
-      }
-      if (t.type === "expense") {
-        stats[monthYear].expenses += (t.amount || 0);
-      } else {
-        stats[monthYear].income += (t.amount || 0);
-      }
-    });
-
-    return Object.entries(stats)
-      .map(([monthYear, data]) => ({ monthYear, ...data }))
-      .sort((a, b) => b.sortDate - a.sortDate);
-  }, [allTransactions]);
+  const monthlyStats = React.useMemo(() => groupMonthlyStats(allTransactions), [allTransactions]);
 
   return (
     <div className="page-enter">
@@ -524,7 +511,7 @@ export default function CategoryDetailPage() {
                   {showLimitInput ? (
                     <div className="flex items-center gap-3">
                       <div className="relative flex-1">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] text-sm font-medium">₹</span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] text-sm font-medium">{currencySymbol}</span>
                         <input
                           type="number"
                           min="1"
@@ -532,7 +519,7 @@ export default function CategoryDetailPage() {
                           value={limitValue}
                           onChange={(e) => setLimitValue(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && handleSaveLimit()}
-                          className="w-full lg-field rounded-xl px-3 py-2 pl-7 text-[15px] text-[var(--text-primary)] outline-none focus:border-[var(--apple-blue)] focus:ring-2 focus:ring-[rgba(0,122,255,0.15)]"
+                          className={`w-full lg-field rounded-xl px-3 py-2 ${currencySymbol.length > 1 ? "pl-12" : "pl-7"} text-[15px] text-[var(--text-primary)] outline-none focus:border-[var(--apple-blue)] focus:ring-2 focus:ring-[rgba(0,122,255,0.15)]`}
                           autoFocus
                         />
                       </div>
