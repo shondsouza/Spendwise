@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { getExpenses, deleteExpense } from "@/app/actions/expense.actions";
+import { getExpenses, deleteExpense, getExpensePeriodSummary } from "@/app/actions/expense.actions";
 import { ExpenseTable } from "@/components/expenses/expense-table";
 import { AddExpenseDialog } from "@/components/expenses/add-expense-dialog";
 import { PageHeader } from "@/components/shared/page-header";
@@ -10,12 +10,18 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Wallet, Plus } from "lucide-react";
 import { MobileLedgerPage } from "@/components/shared/mobile-ledger-page";
+import { Button } from "@/components/ui/button";
 import { confirmIfNeeded } from "@/lib/preferences";
+import { LEDGER_PAGE_SIZE } from "@/lib/utils/ledger";
 
 export default function ExpensesPage() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [summaryKey, setSummaryKey] = useState(0);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const hasMore = expenses.length < totalCount;
 
   useEffect(() => {
     fetchExpenses();
@@ -24,14 +30,41 @@ export default function ExpensesPage() {
   const fetchExpenses = async () => {
     setLoading(true);
     try {
-      const result = await getExpenses(100);
-      if (result.data) {
+      const result = await getExpenses(LEDGER_PAGE_SIZE, 0);
+      if (result.error) {
+        toast.error(result.error);
+      } else if (result.data) {
         setExpenses(result.data);
+        setTotalCount(result.count);
       }
     } catch {
       toast.error("Failed to load expenses");
     } finally {
       setLoading(false);
+    }
+  };
+
+  // After an add or edit: reload the first page and the mobile period total.
+  const refreshExpenses = () => {
+    fetchExpenses();
+    setSummaryKey((key) => key + 1);
+  };
+
+  const loadMoreExpenses = async () => {
+    setLoadingMore(true);
+    try {
+      const result = await getExpenses(LEDGER_PAGE_SIZE, expenses.length);
+      if (result.error) {
+        toast.error(result.error);
+      } else if (result.data) {
+        const page = result.data;
+        setExpenses((loaded) => [...loaded, ...page.filter((row) => !loaded.some((e) => e.id === row.id))]);
+        setTotalCount(result.count);
+      }
+    } catch {
+      toast.error("Failed to load more expenses");
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -44,6 +77,8 @@ export default function ExpensesPage() {
         } else {
           toast.success("Expense deleted successfully!");
           setExpenses(expenses.filter((e) => e.id !== id));
+          setTotalCount((count) => Math.max(count - 1, 0));
+          setSummaryKey((key) => key + 1);
         }
       } catch {
         toast.error("Failed to delete expense");
@@ -58,7 +93,7 @@ export default function ExpensesPage() {
         <AddExpenseDialog
           expense={editingExpense}
           onSuccess={() => {
-            fetchExpenses();
+            refreshExpenses();
             setEditingExpense(null);
           }}
           onClose={() => setEditingExpense(null)}
@@ -73,9 +108,14 @@ export default function ExpensesPage() {
           loading={loading}
           onDelete={handleDelete}
           onEdit={(entry) => setEditingExpense(expenses.find((expense) => expense.id === entry.id) ?? null)}
+          fetchPeriodSummary={getExpensePeriodSummary}
+          refreshKey={summaryKey}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          onLoadMore={loadMoreExpenses}
           addAction={
             <AddExpenseDialog
-              onSuccess={fetchExpenses}
+              onSuccess={refreshExpenses}
               trigger={<button type="button" className="mobile-ledger-add"><Plus className="h-4 w-4" /> Add</button>}
             />
           }
@@ -86,7 +126,7 @@ export default function ExpensesPage() {
         <PageHeader
           title="💳 Expenses"
           description="Track and manage all your expenses"
-          action={<AddExpenseDialog onSuccess={fetchExpenses} />}
+          action={<AddExpenseDialog onSuccess={refreshExpenses} />}
         />
 
         {loading ? (
@@ -98,7 +138,19 @@ export default function ExpensesPage() {
         ) : expenses.length === 0 ? (
           <EmptyState icon={Wallet} title="No expenses yet" description="Start tracking your expenses to see them here" />
         ) : (
-          <ExpenseTable expenses={expenses} onEdit={setEditingExpense} onDelete={handleDelete} />
+          <>
+            <ExpenseTable expenses={expenses} onEdit={setEditingExpense} onDelete={handleDelete} />
+            {hasMore && (
+              <div className="mt-4 flex flex-col items-center gap-2">
+                <p className="text-[12px] text-[var(--text-tertiary)]">
+                  Showing {expenses.length} of {totalCount}
+                </p>
+                <Button type="button" variant="outline" onClick={loadMoreExpenses} disabled={loadingMore}>
+                  {loadingMore ? "Loading…" : "Load more"}
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

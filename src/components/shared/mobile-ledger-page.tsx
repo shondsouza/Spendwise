@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -10,20 +10,16 @@ import {
   Trash2,
   Wallet,
 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils/currency";
 import { formatDateShort } from "@/lib/utils/date";
-import { CURRENCY_SYMBOL } from "@/lib/constants/config";
+import { getLedgerPeriod, type LedgerRange } from "@/lib/utils/ledger";
+import { formatLedgerTotal } from "@/lib/utils/ledger-format";
 
-function formatMobileTotal(amount: number, compact: boolean): string {
-  if (!compact) return formatCurrency(amount);
-
-  const absoluteAmount = Math.abs(amount);
-  const compactAmount = new Intl.NumberFormat("en-IN", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(absoluteAmount);
-
-  return `${CURRENCY_SYMBOL} ${amount < 0 ? "-" : ""}${compactAmount}`;
+export interface LedgerPeriodSummary {
+  total: number;
+  count: number;
 }
 
 export interface MobileLedgerEntry {
@@ -42,29 +38,71 @@ interface MobileLedgerPageProps {
   onDelete: (id: string) => void;
   onEdit?: (entry: MobileLedgerEntry) => void;
   loading?: boolean;
+  /** Totals the whole period on the server, so the figure isn't limited to the loaded page. */
+  fetchPeriodSummary: (
+    startDate: string,
+    endDate: string
+  ) => Promise<{ data: LedgerPeriodSummary | null; error: string | null }>;
+  /** Change this to re-fetch the period total (after a reload, add, edit or delete). */
+  refreshKey: number;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
 }
 
-export function MobileLedgerPage({ title, entries, addAction, onDelete, onEdit, loading }: MobileLedgerPageProps) {
+export function MobileLedgerPage({
+  title,
+  entries,
+  addAction,
+  onDelete,
+  onEdit,
+  loading,
+  fetchPeriodSummary,
+  refreshKey,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+}: MobileLedgerPageProps) {
   const isIncome = title === "Income";
-  const [range, setRange] = useState<"Week" | "Month" | "Year">("Week");
+  const [range, setRange] = useState<LedgerRange>("Week");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const periodEntries = useMemo(() => {
-    const now = new Date();
-    const start = new Date(now);
+  const [summary, setSummary] = useState<LedgerPeriodSummary | null>(null);
+  const { startDate, endDate } = getLedgerPeriod(range);
 
-    if (range === "Week") start.setDate(now.getDate() - 6);
-    if (range === "Month") start.setDate(1);
-    if (range === "Year") start.setMonth(0, 1);
-    start.setHours(0, 0, 0, 0);
+  useEffect(() => {
+    let cancelled = false;
+    setSummary(null);
+    fetchPeriodSummary(startDate, endDate)
+      .then((result) => {
+        if (cancelled) return;
+        if (result.error) {
+          toast.error(result.error);
+        } else {
+          setSummary(result.data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) toast.error(`Failed to load ${title.toLowerCase()} total`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchPeriodSummary, startDate, endDate, refreshKey, title]);
 
-    return entries.filter((entry) => {
-      const date = new Date(`${entry.date}T00:00:00`);
-      return !Number.isNaN(date.getTime()) && date >= start && date <= now;
-    });
-  }, [entries, range]);
-  const total = periodEntries.reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0);
-  const totalLabel = formatCurrency(total);
-  const displayedTotal = formatMobileTotal(total, range === "Year");
+  // Entries arrive newest first, so the loaded ones in this period are its most recent entries.
+  const periodEntries = useMemo(
+    () => entries.filter((entry) => entry.date >= startDate && entry.date <= endDate),
+    [entries, startDate, endDate]
+  );
+  const totalLabel = summary ? formatCurrency(summary.total) : "Loading total";
+  const displayedTotal = summary ? formatLedgerTotal(summary.total, range === "Year") : "…";
+  const countLabel = summary
+    ? summary.count
+      ? `${summary.count} ${summary.count === 1 ? "entry" : "entries"}`
+      : "No entries"
+    : "…";
+  // More of this period may still be unloaded: offer to fetch the next page.
+  const showLoadMore = !loading && hasMore && (!summary || periodEntries.length < summary.count);
 
   return (
     <div className="mobile-ledger-page md:hidden">
@@ -89,9 +127,9 @@ export function MobileLedgerPage({ title, entries, addAction, onDelete, onEdit, 
       <section className={`mobile-ledger-total ${isIncome ? "income" : "expense"}`}>
         <div className="mobile-ledger-total-heading">
           <p>Total {title}</p>
-          <span>{periodEntries.length ? `${periodEntries.length} entries` : "No entries"}</span>
+          <span>{countLabel}</span>
         </div>
-        <strong title={totalLabel}>{isIncome ? "+" : "-"}{displayedTotal}</strong>
+        <strong title={totalLabel}>{summary ? (isIncome ? "+" : "-") : ""}{displayedTotal}</strong>
         <small>{isIncome ? "Money received this period" : "Money spent this period"}</small>
       </section>
 
@@ -163,6 +201,18 @@ export function MobileLedgerPage({ title, entries, addAction, onDelete, onEdit, 
           <p>No {title.toLowerCase()} entries for this {range.toLowerCase()}</p>
           <span>Try another time range or add a new entry.</span>
         </div>
+      )}
+
+      {showLoadMore && onLoadMore && (
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-3 h-11 w-full"
+          onClick={onLoadMore}
+          disabled={loadingMore}
+        >
+          {loadingMore ? "Loading…" : "Load more"}
+        </Button>
       )}
     </div>
   );
