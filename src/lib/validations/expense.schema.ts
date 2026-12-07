@@ -1,8 +1,17 @@
 import { z } from "zod";
 
+/** Largest value a NUMERIC(10,2) column (expenses, income, budgets) can hold. */
+export const MAX_AMOUNT = 99_999_999.99;
+
+const amountSchema = z.coerce
+  .number({ invalid_type_error: "Amount must be a number" })
+  .positive("Amount must be positive")
+  .max(MAX_AMOUNT, "Amount must be at most 99,999,999.99")
+  .multipleOf(0.01, "Amount can have at most 2 decimal places");
+
 export const expenseSchema = z.object({
   title: z.string().min(1, "Title is required").max(100, "Title too long"),
-  amount: z.coerce.number().positive("Amount must be positive"),
+  amount: amountSchema,
   category: z.string().min(1, "Category is required").max(40, "Category too long"),
   date: z.string().refine((date) => !isNaN(Date.parse(date)), "Invalid date"),
   payment_method: z.enum(["Cash", "UPI", "Card", "Bank Transfer"]),
@@ -13,7 +22,7 @@ export type ExpenseFormData = z.infer<typeof expenseSchema>;
 
 export const incomeSchema = z.object({
   title: z.string().min(1, "Title is required").max(100, "Title too long"),
-  amount: z.coerce.number().positive("Amount must be positive"),
+  amount: amountSchema,
   category: z.string().min(1, "Category is required").max(40, "Category too long"),
   date: z.string().refine((date) => !isNaN(Date.parse(date)), "Invalid date"),
   source: z.string().max(60, "Source must be 60 characters or less").optional().default(""),
@@ -24,7 +33,7 @@ export type IncomeFormData = z.infer<typeof incomeSchema>;
 
 export const budgetSchema = z.object({
   category: z.string().min(1, "Category is required").max(40, "Category too long"),
-  amount: z.coerce.number().positive("Amount must be positive"),
+  amount: amountSchema,
   month: z.coerce.number().int().min(1, "Invalid month").max(12, "Invalid month").optional(),
   year: z.coerce.number().int().min(2020, "Invalid year").max(2100, "Invalid year").optional(),
   repeats_monthly: z
