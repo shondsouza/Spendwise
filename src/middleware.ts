@@ -10,6 +10,6 @@ export const config = {
   // offline page, icons, images): they need no session refresh, and running
   // Supabase auth on every icon/SW fetch slows installs and update checks.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|manifest.json|service-worker.js|workbox-.*\\.js|fallback-.*\\.js|offline.html|brand/|icons/|images/|.*\\.(?:svg|png|jpg|jpeg|webp|ico)$).*)",
+    "/((?!_next/static|\\.well-known/|_next/image|favicon.ico|manifest.json|service-worker.js|workbox-.*\\.js|fallback-.*\\.js|offline.html|brand/|icons/|images/|.*\\.(?:svg|png|jpg|jpeg|webp|ico)$).*)",
   ],
 };
