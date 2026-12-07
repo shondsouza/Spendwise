@@ -7,6 +7,7 @@ import type { UserLoan, LoanPayment, LoanSnapshot, StatementEntry, StatementEntr
 import { computeMoratoriumEndDate, calculateMoratoriumOutstanding, outstandingAtMoratoriumEnd } from '@/lib/loans/education-loan-calculator';
 import { calculateEMI } from '@/lib/loans/emi-calculator';
 import { buildLoanPaymentExpense, computeLoanPayment, loanPaymentExpenseNote } from '@/lib/loans/loan-payment';
+import { nullifyClearedFields, resolveEducationOutstanding } from '@/lib/loans/loan-update';
 import { format } from 'date-fns';
 
 // ────────────────────────────────────────────────────────────
@@ -248,32 +249,28 @@ export async function updateLoan(id: string, formData: FormData) {
   }
 
   // Recompute outstanding and EMI if principal/rate/tenure changed
-  let updates: Record<string, unknown> = { ...d, moratorium_end_date: moratoriumEndDate };
+  // Cleared optional fields arrive as '' and are stored as NULL
+  const updates: Record<string, unknown> = nullifyClearedFields({ ...d });
+  if (moratoriumEndDate) updates.moratorium_end_date = moratoriumEndDate;
   delete updates['id'];
 
-  // Education loans: same outstanding rules as createLoan.
-  //   A. A typed outstanding is a bank-statement figure → keep it, with its as-of date.
-  //   B. Blank → store principal with no as-of date so the engine derives it per tranche.
+  // Education loans: a typed outstanding is a bank-statement figure; a blank one
+  // keeps the stored (payment-adjusted) balance instead of resetting it.
   if (d.interest_type === 'hybrid' || d.loan_type === 'education') {
-    const { data: existing } = await supabase
+    const { data: existing, error: fetchErr } = await supabase
       .from('user_loans')
       .select('*')
       .eq('id', id)
       .eq('user_id', user.id)
       .single();
+    if (fetchErr && fetchErr.code !== 'PGRST116') return { data: null, error: fetchErr.message };
     if (!existing) return { data: null, error: 'Loan not found' };
 
-    const principal = Number(d.original_principal ?? existing.original_principal);
-    if (d.current_outstanding !== undefined && d.current_outstanding > 0) {
-      updates.current_outstanding = d.current_outstanding;
-      updates.outstanding_as_of_date =
-        d.outstanding_as_of_date || new Date().toISOString().split('T')[0];
-      updates.accrued_interest = Math.max(0, d.current_outstanding - principal);
-    } else {
-      updates.current_outstanding = principal;
-      updates.outstanding_as_of_date = null;
-      updates.accrued_interest = 0;
-    }
+    delete updates.current_outstanding;
+    Object.assign(
+      updates,
+      resolveEducationOutstanding(existing as UserLoan, d, format(new Date(), 'yyyy-MM-dd')),
+    );
 
     // Recalculate EMI from the projected base when no EMI amount is given
     if (d.loan_tenure_months && d.loan_tenure_months > 0 && !d.emi_amount) {
