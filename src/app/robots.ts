@@ -10,6 +10,8 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
+        // Signed-in pages and the OAuth callback redirect anonymous crawlers.
+        disallow: ["/dashboard", "/auth/callback"],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,
