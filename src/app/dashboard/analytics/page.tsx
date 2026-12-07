@@ -2,17 +2,15 @@
 
 import React, { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { AmountDisplay } from "@/components/shared/amount-display";
-import { format, subMonths } from "date-fns";
-import {
-  PeriodTotals,
-  type CategoryAmount,
-  type PeriodAmount,
-} from "@/components/dashboard/period-totals";
+import { PeriodTotals } from "@/components/dashboard/period-totals";
+import { getBrowserTimeZone } from "@/lib/utils/local-date";
+import { loadAnalytics, type AnalyticsData } from "./analytics-data";
 
 const AnalyticsBarChart = dynamic(
   () => import("@/components/dashboard/analytics-chart").then((mod) => mod.AnalyticsBarChart),
@@ -21,130 +19,6 @@ const AnalyticsBarChart = dynamic(
     loading: () => <div className="apple-card h-80 animate-pulse" />,
   }
 );
-
-interface MonthlyTrendItem {
-  month: string;
-  expenses: number;
-  income: number;
-}
-
-interface AnalyticsData {
-  monthlyTrend: MonthlyTrendItem[];
-  months: PeriodAmount[];
-  years: PeriodAmount[];
-  allTime: Omit<PeriodAmount, "period">;
-  stats: {
-    dailyAverage: number;
-    biggestExpense: number;
-    monthOverMonthChange: number;
-  };
-}
-
-interface AmountRow {
-  amount: number | null;
-}
-
-interface DatedAmountRow extends AmountRow {
-  date: string;
-  category: string | null;
-}
-
-interface AggregatedPeriods {
-  months: Map<string, number>;
-  years: Map<string, number>;
-  categoriesByMonth: Map<string, Map<string, number>>;
-  categoriesByYear: Map<string, Map<string, number>>;
-  categoriesAllTime: Map<string, number>;
-  /** Largest single row per month ("yyyy-MM"). */
-  maxByMonth: Map<string, number>;
-  total: number;
-}
-
-async function getAggregatedPeriods(
-  supabase: ReturnType<typeof createClient>,
-  table: "expenses" | "income",
-  userId: string
-) {
-  const pageSize = 1000;
-  let start = 0;
-  const result: AggregatedPeriods = {
-    months: new Map(),
-    years: new Map(),
-    categoriesByMonth: new Map(),
-    categoriesByYear: new Map(),
-    categoriesAllTime: new Map(),
-    maxByMonth: new Map(),
-    total: 0,
-  };
-
-  for (;;) {
-    const { data, error } = await supabase
-      .from(table)
-      .select("amount, date, category")
-      .eq("user_id", userId)
-      .order("date", { ascending: false })
-      .range(start, start + pageSize - 1);
-    if (error) throw error;
-    if (!data?.length) break;
-    for (const row of data as DatedAmountRow[]) {
-      const amount = Number(row.amount) || 0;
-      const month = row.date.slice(0, 7);
-      const year = row.date.slice(0, 4);
-      result.months.set(month, (result.months.get(month) ?? 0) + amount);
-      result.years.set(year, (result.years.get(year) ?? 0) + amount);
-      const category = row.category?.trim() || "Uncategorized";
-      const monthCategories = result.categoriesByMonth.get(month) ?? new Map<string, number>();
-      monthCategories.set(category, (monthCategories.get(category) ?? 0) + amount);
-      result.categoriesByMonth.set(month, monthCategories);
-      const yearCategories = result.categoriesByYear.get(year) ?? new Map<string, number>();
-      yearCategories.set(category, (yearCategories.get(category) ?? 0) + amount);
-      result.categoriesByYear.set(year, yearCategories);
-      result.categoriesAllTime.set(
-        category,
-        (result.categoriesAllTime.get(category) ?? 0) + amount
-      );
-      result.maxByMonth.set(month, Math.max(result.maxByMonth.get(month) ?? 0, amount));
-      result.total += amount;
-    }
-    if (data.length < pageSize) break;
-    start += pageSize;
-  }
-
-  return result;
-}
-
-function combinePeriodAmounts(expenses: AggregatedPeriods, income: AggregatedPeriods) {
-  const months = new Set([...expenses.months.keys(), ...income.months.keys()]);
-  const years = new Set([...expenses.years.keys(), ...income.years.keys()]);
-  const categories = (source: Map<string, number> | undefined): CategoryAmount[] =>
-    [...(source ?? new Map())]
-      .map(([category, amount]) => ({ category, amount }))
-      .sort((a, b) => b.amount - a.amount);
-
-  return {
-    months: [...months]
-      .sort((a, b) => b.localeCompare(a))
-      .map((period) => ({
-        period,
-        expenses: expenses.months.get(period) ?? 0,
-        income: income.months.get(period) ?? 0,
-        categories: categories(expenses.categoriesByMonth.get(period)),
-      })),
-    years: [...years]
-      .sort((a, b) => b.localeCompare(a))
-      .map((period) => ({
-        period,
-        expenses: expenses.years.get(period) ?? 0,
-        income: income.years.get(period) ?? 0,
-        categories: categories(expenses.categoriesByYear.get(period)),
-      })),
-    allTime: {
-      expenses: expenses.total,
-      income: income.total,
-      categories: categories(expenses.categoriesAllTime),
-    },
-  };
-}
 
 export default function AnalyticsPage() {
   const [data, setData] = useState<AnalyticsData>({
@@ -155,64 +29,29 @@ export default function AnalyticsPage() {
     stats: {
       dailyAverage: 0,
       biggestExpense: 0,
-      monthOverMonthChange: 0,
+      monthOverMonthChange: null,
     },
   });
   const [loading, setLoading] = useState(true);
+  const router = useRouter();
 
   useEffect(() => {
     fetchAnalytics();
   }, []);
 
   const fetchAnalytics = async () => {
-    const supabase = createClient();
-    // Local session read: no network round trip. Row-level security still
-    // limits every query below to this user's rows.
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const user = session?.user;
-
-    if (!user) return;
-
     setLoading(true);
 
     try {
-      // Two queries (run in parallel) give every row we need; the trend and
-      // this month's stats are derived from them instead of the 13 sequential
-      // queries this page used to make, which was slow on mobile networks.
-      const [expensePeriods, incomePeriods] = await Promise.all([
-        getAggregatedPeriods(supabase, "expenses", user.id),
-        getAggregatedPeriods(supabase, "income", user.id),
-      ]);
-
-      const monthlyData: Record<string, MonthlyTrendItem> = {};
-      for (let i = 5; i >= 0; i--) {
-        const date = subMonths(new Date(), i);
-        const key = format(date, "yyyy-MM");
-        monthlyData[key] = {
-          month: format(date, "MMM"),
-          expenses: expensePeriods.months.get(key) ?? 0,
-          income: incomePeriods.months.get(key) ?? 0,
-        };
+      const result = await loadAnalytics(createClient(), new Date(), getBrowserTimeZone());
+      if (!result) {
+        // No session (expired or signed out in another tab): don't leave the
+        // page on the loading skeleton.
+        toast.error("Your session has expired. Please sign in again.");
+        router.replace("/auth/login");
+        return;
       }
-
-      const today = new Date();
-      const currentMonth = format(today, "yyyy-MM");
-      const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-      const totalExpenses = expensePeriods.months.get(currentMonth) ?? 0;
-      const dailyAverage = Math.round(totalExpenses / daysInMonth);
-      const biggestExpense = expensePeriods.maxByMonth.get(currentMonth) ?? 0;
-
-      setData({
-        monthlyTrend: Object.values(monthlyData),
-        ...combinePeriodAmounts(expensePeriods, incomePeriods),
-        stats: {
-          dailyAverage,
-          biggestExpense,
-          monthOverMonthChange: 5.2,
-        },
-      });
+      setData(result);
     } catch {
       toast.error("Failed to fetch analytics");
     } finally {
@@ -235,6 +74,8 @@ export default function AnalyticsPage() {
       </div>
     );
   }
+
+  const change = data.stats.monthOverMonthChange;
 
   return (
     <div className="page-enter">
@@ -278,8 +119,21 @@ export default function AnalyticsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-[28px] font-semibold text-[var(--apple-green)]">
-                +{data.stats.monthOverMonthChange}%
+              {change === null ? (
+                <p className="text-[28px] font-semibold text-[var(--text-secondary)]">—</p>
+              ) : (
+                // More spending than last month is bad news: red; less is green.
+                <p
+                  className={`text-[28px] font-semibold ${
+                    change > 0 ? "text-[var(--apple-red)]" : "text-[var(--apple-green)]"
+                  }`}
+                >
+                  {change > 0 ? "+" : ""}
+                  {change.toFixed(1)}%
+                </p>
+              )}
+              <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                This month so far vs the same days last month
               </p>
             </CardContent>
           </Card>
