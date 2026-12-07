@@ -9,6 +9,7 @@ export interface RecordedCall {
   op: "select" | "update" | "upsert" | "insert" | "delete";
   values?: unknown;
   filters: Array<[string, string, unknown]>;
+  range?: [number, number];
 }
 
 export function createFakeSupabase(options: {
@@ -28,7 +29,10 @@ export function createFakeSupabase(options: {
     const builder = {
       select: () => builder,
       order: () => builder,
-      range: () => builder,
+      range: (start: number, end: number) => {
+        call.range = [start, end];
+        return builder;
+      },
       single: () => builder,
       maybeSingle: () => builder,
       eq: (column: string, value: unknown) => {

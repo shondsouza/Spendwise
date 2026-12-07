@@ -11,7 +11,7 @@ let fake = createFakeSupabase({});
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => fake.client }));
 
-const { updateCategory, updateDefaultCategory } = await import("./category.actions");
+const { updateCategory, updateDefaultCategory, getUsedCategoryNames } = await import("./category.actions");
 
 const COFFEE = { id: "cat-1", name: "Coffee", type: "expense", emoji: "☕", color: "#6e6e73" };
 const renameForm = (name: string) =>
@@ -109,5 +109,32 @@ describe("updateDefaultCategory rename (#19)", () => {
       formData({ name: "Snacks", type: "expense", emoji: "🍔", color: "#ff9500" })
     );
     expect(result.error).toContain("expenses locked");
+  });
+});
+
+describe("getUsedCategoryNames (#20)", () => {
+  it("#20: finds categories used only in rows past the first 1000", async () => {
+    // 1500 expenses: the 500 oldest are "food", the rest "Coffee".
+    const expenses = Array.from({ length: 1500 }, (_, i) => ({ category: i < 500 ? "food" : "Coffee" }));
+    fake = createFakeSupabase({
+      respond: (call) => {
+        const rows = call.table === "expenses" ? expenses : [];
+        const [from, to] = call.range ?? [0, Number.POSITIVE_INFINITY];
+        // PostgREST never returns more than max-rows (1000) rows.
+        return { data: rows.slice(from, Math.min(to + 1, from + 1000)), error: null };
+      },
+    });
+    const result = await getUsedCategoryNames();
+    expect(result.error).toBeNull();
+    expect([...result.data].sort()).toEqual(["Coffee", "food"]);
+  });
+
+  it("#20: reports a failed read", async () => {
+    fake = createFakeSupabase({
+      respond: (call) =>
+        call.table === "income" ? { data: null, error: { message: "income down" } } : { data: [], error: null },
+    });
+    const result = await getUsedCategoryNames();
+    expect(result).toEqual({ data: [], error: "income down" });
   });
 });

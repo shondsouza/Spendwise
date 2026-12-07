@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { categorySchema } from "@/lib/validations/expense.schema";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/constants/config";
 import { getCategoryRenames, type CategoryRename } from "@/lib/utils/category-aliases";
+import { fetchAllPages } from "@/lib/paginate";
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -272,11 +273,14 @@ export async function getUsedCategoryNames() {
     return { data: [], error: "Unauthorized" };
   }
 
+  // Page through every row: a plain select stops at PostgREST's 1000-row
+  // limit, hiding categories used only in older transactions.
+  const usedIn = (table: "expenses" | "income") =>
+    fetchAllPages<{ category: string }, { message: string }>((from, to) =>
+      supabase.from(table).select("category").eq("user_id", user.id).order("id").range(from, to)
+    );
   const [{ data: expenses, error: expensesError }, { data: income, error: incomeError }] =
-    await Promise.all([
-      supabase.from("expenses").select("category").eq("user_id", user.id),
-      supabase.from("income").select("category").eq("user_id", user.id),
-    ]);
+    await Promise.all([usedIn("expenses"), usedIn("income")]);
 
   if (expensesError || incomeError) {
     return {
@@ -285,13 +289,8 @@ export async function getUsedCategoryNames() {
     };
   }
 
-  return {
-    data: [
-      ...(expenses ?? []).map((expense) => expense.category),
-      ...(income ?? []).map((entry) => entry.category),
-    ],
-    error: null,
-  };
+  const names = new Set([...expenses, ...income].map((row) => row.category));
+  return { data: Array.from(names), error: null };
 }
 
 export async function getCategoryWithTransactions(id: string) {
