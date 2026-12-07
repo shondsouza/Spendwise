@@ -80,6 +80,10 @@ import {
 import { clearAllData, deleteAccount } from "@/app/actions/account.actions";
 import { cn } from "@/lib/utils/cn";
 import { clearPrivateCaches } from "@/lib/pwa";
+import { useMediaQuery } from "@/hooks/use-media-query";
+
+/** Matches Tailwind's `lg`: the sidebar + single-section layout. Below it, every section is one scrolling list. */
+const WIDE_QUERY = "(min-width: 1024px)";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 type ThemeChoice = "light" | "dark" | "system";
@@ -132,8 +136,11 @@ function SaveIndicator({ state }: { state: SaveState }) {
   return (
     <span
       role="status"
+      aria-live="polite"
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full bg-[rgba(120,120,128,0.1)] px-3 py-1.5 text-[12px] font-semibold",
+        "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold",
+        "fixed bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+12px)] left-1/2 z-40 -translate-x-1/2 border border-[var(--lg-edge)] bg-[var(--bg-primary)] shadow-[0_8px_24px_rgba(0,0,0,0.14)]",
+        "md:static md:translate-x-0 md:border-0 md:bg-[rgba(120,120,128,0.1)] md:shadow-none",
         content.tone
       )}
     >
@@ -201,6 +208,10 @@ export default function SettingsPage() {
   const [deleting, setDeleting] = useState(false);
   const [activeSection, setActiveSection] = useState<SectionId>("account");
   const panelRef = useRef<HTMLDivElement>(null);
+  const isWide = useMediaQuery(WIDE_QUERY);
+  /** While a tapped jump is scrolling, scroll-spy must not overwrite the chosen chip. */
+  const spyLockUntil = useRef(0);
+  const show = (id: SectionId) => !isWide || activeSection === id;
 
   // Open the section named in the URL hash, e.g. /dashboard/settings#appearance
   useEffect(() => {
@@ -208,12 +219,51 @@ export default function SettingsPage() {
     if (isSectionId(fromHash)) setActiveSection(fromHash);
   }, []);
 
+  const scrollToSection = (id: SectionId, smooth: boolean) => {
+    // "Account" starts with the profile card above its section header.
+    const target = id === "account" ? panelRef.current : document.getElementById(id);
+    spyLockUntil.current = Date.now() + 900;
+    target?.scrollIntoView({ block: "start", behavior: smooth && !prefs.reduceMotion ? "smooth" : "auto" });
+  };
+
   const selectSection = (id: SectionId) => {
     setActiveSection(id);
     window.history.replaceState(null, "", `#${id}`);
+    if (!isWide) {
+      scrollToSection(id, true);
+      return;
+    }
     const top = panelRef.current?.getBoundingClientRect().top ?? 0;
     if (top < 0) panelRef.current?.scrollIntoView({ block: "start" });
   };
+
+  // Phones: jump to the section named in the URL once the page has rendered.
+  useEffect(() => {
+    if (loading || isWide) return;
+    const fromHash = window.location.hash.slice(1);
+    if (isSectionId(fromHash) && fromHash !== "account") scrollToSection(fromHash, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on first render of the loaded page
+  }, [loading]);
+
+  // Phones: highlight the chip of the section being read.
+  useEffect(() => {
+    if (loading || isWide) return;
+    const elements = SECTIONS.map((section) => document.getElementById(section.id)).filter(
+      (element): element is HTMLElement => element !== null
+    );
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (Date.now() < spyLockUntil.current) return;
+        const first = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (first && isSectionId(first.target.id)) setActiveSection(first.target.id);
+      },
+      { rootMargin: "-120px 0px -55% 0px" }
+    );
+    elements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [loading, isWide]);
 
   useEffect(() => {
     let cancelled = false;
@@ -254,6 +304,12 @@ export default function SettingsPage() {
         }
       );
   };
+
+  useEffect(() => {
+    if (saveState !== "saved") return;
+    const timer = window.setTimeout(() => setSaveState("idle"), 2500);
+    return () => window.clearTimeout(timer);
+  }, [saveState]);
 
   const savedName = getDisplayName(user);
   const trimmedName = name.trim();
@@ -381,19 +437,19 @@ export default function SettingsPage() {
         </aside>
 
         <div className="min-w-0">
-          <div className="sticky top-0 z-20 -mx-4 mb-5 bg-[color-mix(in_srgb,var(--bg-primary)_86%,transparent)] px-4 py-2.5 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:hidden">
+          <div className="sticky top-0 z-20 -mx-4 mb-5 border-b border-[var(--separator)] bg-[color-mix(in_srgb,var(--bg-primary)_86%,transparent)] px-4 py-2.5 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:hidden">
             <SettingsNav sections={SECTIONS} active={activeSection} onSelect={selectSection} orientation="horizontal" />
           </div>
 
           <div
             ref={panelRef}
-            key={activeSection}
+            key={isWide ? activeSection : "all"}
             id="settings-panel"
-            role="tabpanel"
-            aria-labelledby={`settings-tab-${activeSection}`}
-            className="page-enter scroll-mt-20 space-y-8 pb-6"
+            role={isWide ? "tabpanel" : undefined}
+            aria-labelledby={isWide ? `settings-tab-${activeSection}` : undefined}
+            className="page-enter scroll-mt-[72px] space-y-9 pb-24 md:pb-6 lg:scroll-mt-20 lg:space-y-8"
           >
-            {activeSection === "account" && (
+            {show("account") && (
               <>
             {/* Profile summary */}
             <div className="settings-hero relative overflow-hidden rounded-[24px] border p-4 sm:p-5">
@@ -468,9 +524,9 @@ export default function SettingsPage() {
                         placeholder="Your name"
                         maxLength={60}
                         autoComplete="name"
-                        className="min-h-10 py-2 sm:w-[220px]"
+                        className="min-h-11 py-2 sm:min-h-10 sm:w-[220px]"
                       />
-                      <Button type="submit" size="sm" disabled={!nameDirty || savingName} className="flex-none">
+                      <Button type="submit" size="sm" disabled={!nameDirty || savingName} className="min-h-11 flex-none px-5 sm:min-h-9">
                         {savingName ? "Saving…" : "Save"}
                       </Button>
                     </SettingsRow>
@@ -487,12 +543,12 @@ export default function SettingsPage() {
                     description={lastSignIn ? `Last sign-in ${lastSignIn}` : undefined}
                   />
                   <SettingsRow title="Sign out" description="Sign out here, or on every device where you're signed in" stackOnMobile>
-                    <Button variant="outline" size="sm" onClick={() => handleSignOut("local")} disabled={signingOut !== null} className="flex-1 sm:flex-none">
+                    <Button variant="outline" size="sm" onClick={() => handleSignOut("local")} disabled={signingOut !== null} className="min-h-11 flex-1 sm:min-h-9 sm:flex-none">
                       <LogOut className="mr-1.5 h-4 w-4" />
                       {signingOut === "local" ? "Signing out…" : "Sign out"}
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => handleSignOut("global")} disabled={signingOut !== null} className="flex-1 sm:flex-none">
-                      {signingOut === "global" ? "Signing out…" : "All devices"}
+                    <Button variant="ghost" size="sm" onClick={() => handleSignOut("global")} disabled={signingOut !== null} className="min-h-11 flex-1 sm:min-h-9 sm:flex-none">
+                      {signingOut === "global" ? "Signing out…" : "Sign out everywhere"}
                     </Button>
                   </SettingsRow>
                 </>
@@ -500,7 +556,7 @@ export default function SettingsPage() {
             </SettingsSection>
               </>
             )}
-            {activeSection === "general" && (
+            {show("general") && (
               <>
             {/* General */}
             <SettingsSection
@@ -512,7 +568,7 @@ export default function SettingsPage() {
             >
               <SettingsRow title="Currency" htmlFor="currency" description="Used for every amount in the app" stackOnMobile>
                 <Select value={prefs.currency} onValueChange={(value) => updatePref({ currency: value as AppPreferences["currency"] })}>
-                  <SelectTrigger id="currency" className="min-h-10 py-2 sm:w-[220px]">
+                  <SelectTrigger id="currency" className="min-h-11 py-2 sm:min-h-10 sm:w-[220px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -526,7 +582,7 @@ export default function SettingsPage() {
               </SettingsRow>
               <SettingsRow title="Default payment method" htmlFor="payment-method" description="Pre-selected when you add an expense" stackOnMobile>
                 <Select value={prefs.paymentMethod} onValueChange={(value) => updatePref({ paymentMethod: value })}>
-                  <SelectTrigger id="payment-method" className="min-h-10 py-2 sm:w-[220px]">
+                  <SelectTrigger id="payment-method" className="min-h-11 py-2 sm:min-h-10 sm:w-[220px]">
                     <SelectValue>{paymentLabel}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -540,7 +596,7 @@ export default function SettingsPage() {
               </SettingsRow>
               <SettingsRow title="Date format" htmlFor="date-format" description="How dates appear in lists and exports" stackOnMobile>
                 <Select value={prefs.dateFormat} onValueChange={(value) => updatePref({ dateFormat: value as AppPreferences["dateFormat"] })}>
-                  <SelectTrigger id="date-format" className="min-h-10 py-2 sm:w-[220px]">
+                  <SelectTrigger id="date-format" className="min-h-11 py-2 sm:min-h-10 sm:w-[220px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -555,7 +611,7 @@ export default function SettingsPage() {
             </SettingsSection>
               </>
             )}
-            {activeSection === "appearance" && (
+            {show("appearance") && (
               <>
             {/* Appearance */}
             <SettingsSection
@@ -592,7 +648,7 @@ export default function SettingsPage() {
             </SettingsSection>
               </>
             )}
-            {activeSection === "budget-alerts" && (
+            {show("budget-alerts") && (
               <>
             {/* Budget alerts */}
             <SettingsSection
@@ -621,7 +677,7 @@ export default function SettingsPage() {
             </SettingsSection>
               </>
             )}
-            {activeSection === "behavior" && (
+            {show("behavior") && (
               <>
             {/* Behavior */}
             <SettingsSection
@@ -646,7 +702,7 @@ export default function SettingsPage() {
             </SettingsSection>
               </>
             )}
-            {activeSection === "data" && (
+            {show("data") && (
               <>
             {/* Data */}
             <SettingsSection
@@ -685,22 +741,22 @@ export default function SettingsPage() {
                   )}
                 </div>
               )}
-              <SettingsRow icon={FileSpreadsheet} title="Export transactions" description="Expenses and income as a CSV spreadsheet">
-                <Button variant="outline" size="sm" onClick={() => handleExport("csv")} disabled={exporting !== null}>
+              <SettingsRow icon={FileSpreadsheet} title="Export transactions" description="Expenses and income as a CSV spreadsheet" stackOnMobile>
+                <Button variant="outline" size="sm" onClick={() => handleExport("csv")} disabled={exporting !== null} className="min-h-11 w-full sm:min-h-9 sm:w-auto">
                   <Download className="mr-1.5 h-4 w-4" />
-                  {exporting === "csv" ? "Exporting…" : "CSV"}
+                  {exporting === "csv" ? "Exporting…" : "Download CSV"}
                 </Button>
               </SettingsRow>
-              <SettingsRow icon={FileJson} title="Full backup" description="Everything — transactions, budgets, categories, loans, and lending — as JSON">
-                <Button variant="outline" size="sm" onClick={() => handleExport("json")} disabled={exporting !== null}>
+              <SettingsRow icon={FileJson} title="Full backup" description="Everything — transactions, budgets, categories, loans, and lending — as JSON" stackOnMobile>
+                <Button variant="outline" size="sm" onClick={() => handleExport("json")} disabled={exporting !== null} className="min-h-11 w-full sm:min-h-9 sm:w-auto">
                   <Download className="mr-1.5 h-4 w-4" />
-                  {exporting === "json" ? "Preparing…" : "JSON"}
+                  {exporting === "json" ? "Preparing…" : "Download JSON"}
                 </Button>
               </SettingsRow>
             </SettingsSection>
               </>
             )}
-            {activeSection === "danger" && (
+            {show("danger") && (
               <>
             {/* Danger zone */}
             <SettingsSection
@@ -711,15 +767,15 @@ export default function SettingsPage() {
               description="These can't be undone"
               danger
             >
-              <SettingsRow title="Clear all data" description={"Erase all your records but keep your account"}>
-                <Button variant="destructive" size="sm" onClick={() => setClearOpen(true)}>
+              <SettingsRow title="Clear all data" description={"Erase all your records but keep your account"} stackOnMobile>
+                <Button variant="destructive" size="sm" onClick={() => setClearOpen(true)} className="min-h-11 w-full sm:min-h-9 sm:w-auto">
                   Clear data
                 </Button>
               </SettingsRow>
-              <SettingsRow title="Delete account" description="Permanently remove your account and everything in it">
-                <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
+              <SettingsRow title="Delete account" description="Permanently remove your account and everything in it" stackOnMobile>
+                <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)} className="min-h-11 w-full sm:min-h-9 sm:w-auto">
                   <Trash2 className="mr-1.5 h-4 w-4" />
-                  Delete
+                  Delete account
                 </Button>
               </SettingsRow>
             </SettingsSection>
