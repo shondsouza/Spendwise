@@ -28,6 +28,13 @@ import { addBudget } from "@/app/actions/budget.actions";
 import { getCategories } from "@/app/actions/category.actions";
 import { toast } from "sonner";
 import { Category } from "@/types";
+import { formatCurrency } from "@/lib/utils/currency";
+import { getCurrencySymbol } from "@/lib/utils/ledger-format";
+import { MAX_AMOUNT } from "@/lib/validations/expense.schema";
+
+// Example figures in the hint are not the user's data, so they are always shown in full.
+const formatExample = (amount: number) =>
+  formatCurrency(amount, { hideAmounts: false, showDecimals: false, compactNumbers: false });
 
 interface CreateBudgetDialogProps {
   onSuccess?: () => void;
@@ -158,12 +165,13 @@ export function CreateBudgetDialog({ onSuccess }: CreateBudgetDialogProps) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="amount">Monthly Limit (₹)</Label>
+            <Label htmlFor="amount">Monthly Limit ({getCurrencySymbol()})</Label>
             <Input
               id="amount"
               type="number"
               step="0.01"
               min="0.01"
+              max={MAX_AMOUNT}
               placeholder="e.g. 5000"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
@@ -171,7 +179,7 @@ export function CreateBudgetDialog({ onSuccess }: CreateBudgetDialogProps) {
               disabled={loading}
             />
             <p className="text-[12px] text-[var(--text-tertiary)]">
-              Example: Food ₹5,000. Spend ₹1,000 → ₹4,000 remaining.
+              Example: Food {formatExample(5000)}. Spend {formatExample(1000)} → {formatExample(4000)} remaining.
             </p>
           </div>
 
