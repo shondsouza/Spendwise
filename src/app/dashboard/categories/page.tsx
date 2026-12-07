@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { MoreHorizontal, Pencil, Trash2, ExternalLink } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CreateCategoryDialog } from "@/components/categories/create-category-dialog";
+import { useRefreshListener } from "@/components/shared/pull-to-refresh";
 import {
   buildDisplayCategories,
   type DisplayCategory,
@@ -50,6 +51,8 @@ export default function CategoriesPage() {
       setLoading(false);
     }
   };
+
+  useRefreshListener(fetchCategories);
 
   const handleDelete = async (id: string) => {
     if (confirmIfNeeded("Are you sure you want to delete this category?")) {

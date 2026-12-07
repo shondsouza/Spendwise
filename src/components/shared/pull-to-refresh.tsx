@@ -3,6 +3,10 @@
 import React, { useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { requestDataRefresh } from './pull-to-refresh-events';
+
+// Pages that fetch on the client subscribe with useRefreshListener(loadData).
+export { useRefreshListener } from './pull-to-refresh-events';
 
 interface PullToRefreshProps {
   children: React.ReactNode;
@@ -21,7 +25,8 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
 }
 
 /**
- * Pull down at the top of the page to refresh server data.
+ * Pull down at the top of the page to refresh: re-renders server components
+ * and reloads every client page subscribed with `useRefreshListener`.
  *
  * The drag is applied straight to the DOM (no React state per touchmove), so
  * the page content does not re-render while the finger moves. The content has
@@ -82,8 +87,12 @@ export function PullToRefresh({ children }: PullToRefreshProps) {
     setRefreshing(true);
     try {
       router.refresh();
-      // Keep the spinner up briefly so the refresh is perceptible.
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      // Wait for client pages to reload (at most 10s), and keep the spinner
+      // up at least briefly so the refresh is perceptible.
+      await Promise.all([
+        Promise.race([requestDataRefresh(), new Promise((resolve) => setTimeout(resolve, 10_000))]),
+        new Promise((resolve) => setTimeout(resolve, 800)),
+      ]);
     } finally {
       setRefreshing(false);
       paint(0, true);
