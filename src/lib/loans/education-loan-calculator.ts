@@ -133,6 +133,32 @@ function statementSnapshot(loan: UserLoan): { balance: number; date: Date } | nu
 }
 
 /**
+ * Outstanding once the moratorium is over (asOf >= moratorium_end_date).
+ *
+ *   - A bank figure dated on/after moratorium end already is the live balance
+ *     (payments recorded since then lower it directly).
+ *   - A bank figure from before moratorium end is projected to moratorium end
+ *     by `outstandingAtMoratoriumEnd`; that projection is the balance.
+ *   - Otherwise the balance is derived: the moratorium-end balance (principal
+ *     plus capitalised SI) minus the principal repaid. The stored
+ *     current_outstanding is not used here: without an as-of date it is only
+ *     the principal-based placeholder written by createLoan.
+ */
+function repaymentOutstanding(loan: UserLoan, outstandingAtEmiStart: number): number {
+  // A paid-off balance recorded with a date is final
+  if (loan.outstanding_as_of_date && Number(loan.current_outstanding) <= 0) return 0;
+
+  const snapshot = statementSnapshot(loan);
+  const morEnd = loan.moratorium_end_date ? parseISO(loan.moratorium_end_date) : null;
+  if (snapshot) {
+    if (!morEnd || !isBefore(snapshot.date, morEnd)) return snapshot.balance;
+    return outstandingAtEmiStart;
+  }
+  const paidPrincipal = Number(loan.total_principal_paid ?? 0);
+  return Math.max(0, Math.round((outstandingAtEmiStart - paidPrincipal) * 100) / 100);
+}
+
+/**
  * Computes the moratorium end date:
  *   moratorium_end = course_end + grace_period_months
  */
@@ -234,6 +260,7 @@ export function getEducationLoanPhase(
   const principal = Number(loan.original_principal);
   const siRate = Number(loan.moratorium_si_rate ?? loan.interest_rate);
   const paidPrincipal = Number(loan.total_principal_paid ?? 0);
+  const paidInterest = Number(loan.total_interest_paid ?? 0);
 
   // The EMI base: outstanding at moratorium end (fixed, never changes)
   const outstandingAtEmiStart = outstandingAtMoratoriumEnd(loan);
@@ -266,13 +293,16 @@ export function getEducationLoanPhase(
     if (snapshot) {
       currentOutstanding = projectStatementBalance(loan, snapshot.balance, snapshot.date, asOf, siRate);
     } else {
-      currentOutstanding = calculateMoratoriumOutstanding(
+      // Derived: SI accrued to date, less anything already paid against it.
+      // (Payments recorded now also store an as-of snapshot; this covers older ones.)
+      const accrued = calculateMoratoriumOutstanding(
         principal,
         loan.loan_start_date,
         asOf,
         siRate,
         loan.disbursements,
       );
+      currentOutstanding = Math.max(0, Math.round((accrued - paidInterest - paidPrincipal) * 100) / 100);
     }
 
     const daysLeft = differenceInDays(moratoriumEnd, asOf);
@@ -293,6 +323,8 @@ export function getEducationLoanPhase(
   }
 
   // ── PHASE: After moratorium, before EMI starts ────────────
+  const outstandingNow = repaymentOutstanding(loan, outstandingAtEmiStart);
+
   if (moratoriumEnd && emiStart && isBefore(asOf, emiStart)) {
     const daysLeft = differenceInDays(emiStart, asOf);
     return {
@@ -300,7 +332,7 @@ export function getEducationLoanPhase(
       moratoriumEndDate: moratoriumEnd,
       emiStartDate: emiStart,
       outstandingAtEmiStart,
-      currentOutstanding: outstandingAtEmiStart,
+      currentOutstanding: outstandingNow,
       accruedInterest: accruedInterestAtMorEnd,
       phaseLabel: `EMI starts in ${Math.ceil(daysLeft / 30)} month${Math.ceil(daysLeft / 30) !== 1 ? 's' : ''} · Outstanding ₹${outstandingAtEmiStart.toLocaleString('en-IN')}`,
       daysInMoratorium,
@@ -316,7 +348,7 @@ export function getEducationLoanPhase(
     const completedMonths = differenceInMonths(asOf, emiStart);
 
     // Current outstanding = EMI-base minus what has been paid as principal
-    const currentOutstanding = Math.max(0, Number(loan.current_outstanding ?? (outstandingAtEmiStart - paidPrincipal)));
+    const currentOutstanding = outstandingNow;
     const yearNo = Math.min(Math.ceil((completedMonths + 1) / 12), Math.ceil(tenureMonths / 12));
     const totalYears = Math.ceil(tenureMonths / 12);
 
@@ -331,6 +363,28 @@ export function getEducationLoanPhase(
       daysInMoratorium,
       daysMoratoriumElapsed: daysInMoratorium,
       moratoriumProgressPercent: 100,
+    };
+  }
+
+  // ── PHASE: Moratorium over but no EMI start date (or no moratorium dates) ──
+  // Only a paid-off balance counts as completed.
+  if (outstandingNow > 0) {
+    const ciRate = Number(loan.ci_rate ?? loan.interest_rate);
+    const notStarted = emiStart !== null && isBefore(asOf, emiStart);
+    const monthsToEmi = notStarted ? Math.max(1, Math.ceil(differenceInDays(emiStart, asOf) / 30)) : 0;
+    return {
+      phase: notStarted ? 'not_started' : 'repayment',
+      moratoriumEndDate: moratoriumEnd,
+      emiStartDate: emiStart,
+      outstandingAtEmiStart,
+      currentOutstanding: outstandingNow,
+      accruedInterest: accruedInterestAtMorEnd,
+      phaseLabel: notStarted
+        ? `EMI starts in ${monthsToEmi} month${monthsToEmi !== 1 ? 's' : ''} · Outstanding ₹${outstandingNow.toLocaleString('en-IN')}`
+        : `EMI start date not set · Outstanding ₹${outstandingNow.toLocaleString('en-IN')} · CI @ ${ciRate}%`,
+      daysInMoratorium,
+      daysMoratoriumElapsed: daysInMoratorium,
+      moratoriumProgressPercent: moratoriumEnd ? 100 : 0,
     };
   }
 
