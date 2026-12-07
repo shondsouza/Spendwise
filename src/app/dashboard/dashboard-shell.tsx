@@ -29,6 +29,7 @@ import { useHaptic } from "@/hooks/use-haptic";
 
 import { cn } from "@/lib/utils/cn";
 import { createClient } from "@/lib/supabase/client";
+import { clearPrivateCaches } from "@/lib/pwa";
 import dynamic from "next/dynamic";
 
 // Shown once per user, so its code (and framer-motion) loads only when needed.
@@ -106,6 +107,7 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
   const handleLogout = async () => {
     const supabase = createClient();
     await supabase.auth.signOut();
+    await clearPrivateCaches();
     // Full reload to the public home page: clears cached dashboard state and
     // keeps the back button from returning to the signed-in pages.
     window.location.replace("/");

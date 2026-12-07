@@ -9,6 +9,8 @@ import {
   preferencesFromMetadata,
   updatePreferences,
 } from "@/lib/preferences";
+import { clearPrivateCaches } from "@/lib/pwa";
+import { PWAStatus } from "@/components/shared/pwa-status";
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -18,15 +20,25 @@ export function Providers({ children }: ProvidersProps) {
   useEffect(() => {
     loadPreferences();
     const supabase = createClient();
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return;
-      updatePreferences(preferencesFromMetadata(user.user_metadata));
+    // Local read (no network): preferences only need the cached metadata.
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!session) return;
+      updatePreferences(preferencesFromMetadata(session.user.user_metadata));
     });
+    // Any sign-out (any tab, token expiry, account deletion) drops the
+    // offline copies of the signed-in pages.
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") void clearPrivateCaches();
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       {children}
+      <PWAStatus />
       <Toaster
         position="top-right"
         toastOptions={{

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { CookieOptions } from "@supabase/ssr";
@@ -39,3 +40,16 @@ export async function createClient() {
     }
   );
 }
+
+/**
+ * The signed-in user, verified with Supabase Auth once per request. Layouts
+ * and pages that both need the user share this one network call instead of
+ * each making their own round trip to Supabase.
+ */
+export const getCurrentUser = cache(async () => {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+});

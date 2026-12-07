@@ -1,7 +1,7 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { format, startOfDay, endOfMonth, subMonths } from "date-fns";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { SummaryCards } from "@/components/dashboard/summary-cards";
 import { MobileDashboard } from "@/components/dashboard/mobile-dashboard";
 import { RecentTransactions } from "@/components/dashboard/recent-transactions";
@@ -38,11 +38,7 @@ async function sumAmounts(
 }
 
 export default async function DashboardPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, user] = await Promise.all([createClient(), getCurrentUser()]);
 
   if (!user || user.is_anonymous || !user.email_confirmed_at) {
     redirect("/auth/login");

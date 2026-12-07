@@ -79,6 +79,7 @@ import {
 } from "@/lib/data-export";
 import { clearAllData, deleteAccount } from "@/app/actions/account.actions";
 import { cn } from "@/lib/utils/cn";
+import { clearPrivateCaches } from "@/lib/pwa";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 type ThemeChoice = "light" | "dark" | "system";
@@ -314,6 +315,7 @@ export default function SettingsPage() {
       const supabase = createClient();
       const { error } = await supabase.auth.signOut({ scope });
       if (error) throw error;
+      await clearPrivateCaches();
       window.location.replace("/");
     } catch {
       toast.error("Couldn't sign out. Please try again.");
@@ -343,6 +345,7 @@ export default function SettingsPage() {
       const { error } = await deleteAccount();
       if (error) throw new Error(error);
       toast.success("Your account has been deleted");
+      await clearPrivateCaches();
       router.replace("/auth/login");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't delete your account");

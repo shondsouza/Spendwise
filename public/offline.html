@@ -3,7 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
     <title>Offline | SpendWise</title>
     <style>
       body {
@@ -44,6 +46,13 @@
         cursor: pointer;
       }
       button:hover { filter: brightness(1.08); }
+      body { padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); box-sizing: border-box; }
+      .container { padding: 16px; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #000; color: #f5f5f7; }
+        .card { background: rgba(28,28,30,.85); border-color: rgba(84,84,88,.55); box-shadow: none; }
+        p { color: #ebebf5cc; }
+      }
     </style>
   </head>
   <body>
@@ -54,5 +63,32 @@
         <button onclick="window.location.reload()">Retry</button>
       </div>
     </div>
+    <script>
+      // Reload automatically once the connection really works again. The
+      // 'online' event often fires before requests succeed (and before the
+      // service worker can reach the network), so probe the server first.
+      (function () {
+        var checking = false;
+        function probe(attempt) {
+          fetch('/manifest.json?ping=' + Date.now(), { cache: 'no-store' })
+            .then(function (res) {
+              if (res.ok) return window.location.reload();
+              throw new Error('not ok');
+            })
+            .catch(function () {
+              if (attempt < 10) setTimeout(function () { probe(attempt + 1); }, 1500);
+              else checking = false;
+            });
+        }
+        function start() {
+          if (checking) return;
+          checking = true;
+          probe(0);
+        }
+        window.addEventListener('online', start);
+        // Also check every 15s: 'online' is not reliable on every phone.
+        setInterval(function () { if (navigator.onLine) start(); }, 15000);
+      })();
+    </script>
   </body>
 </html>

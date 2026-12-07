@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap");
+/* Inter is self-hosted and preloaded by next/font (see app/layout.tsx). */
 
 @tailwind base;
 @tailwind components;
@@ -115,6 +115,7 @@
   box-sizing: border-box;
   border-color: var(--border);
   font-family:
+    var(--font-inter),
     "Inter",
     ui-sans-serif,
     system-ui,
@@ -161,6 +162,7 @@ h4,
 h5,
 h6 {
   font-family:
+    var(--font-inter),
     "Inter",
     ui-sans-serif,
     system-ui,
@@ -226,6 +228,7 @@ caption,
 .currency,
 .font-mono {
   font-family:
+    var(--font-inter),
     "Inter",
     ui-rounded,
     system-ui,
@@ -1675,7 +1678,7 @@ select {
   border-radius: 12px;
   padding: 12px 16px;
   font-size: 16px;
-  font-family: "Inter", inherit;
+  font-family: var(--font-inter), "Inter", inherit;
   transition: all 0.2s ease;
   color: var(--text-primary);
   min-height: 44px;

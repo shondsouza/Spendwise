@@ -1,7 +1,12 @@
 import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { APP_NAME, APP_DESCRIPTION } from "@/lib/constants/config";
+
+// Self-hosted variable font: one preloaded file for every weight, served from
+// our own domain instead of a render-blocking chain through Google Fonts.
+const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-inter" });
 
 export const metadata: Metadata = {
   title: {
@@ -31,11 +36,15 @@ export const metadata: Metadata = {
     title: APP_NAME,
     description: APP_DESCRIPTION,
   },
-  manifest: "/manifest.json?v=2026-11-27-icon-v3",
+  manifest: "/manifest.json?v=2026-12-07-pwa",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#000000",
+  // Match the status bar to the app background in each color scheme.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -45,7 +54,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
       <head>
         <meta name="application-name" content="SpendWise" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -53,11 +62,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-title" content="SpendWise" />
         <meta name="format-detection" content="telephone=no" />
         <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="theme-color" content="#000000" />
         <meta name="msapplication-config" content="/icons/browserconfig.xml" />
-        <meta name="msapplication-TileColor" content="#000000" />
+        <meta name="msapplication-TileColor" content="#0d0f1a" />
         <meta name="msapplication-tap-highlight" content="no" />
-        <meta name="pwa-version" content="2026-11-27-icon-v3" />
+        <meta name="pwa-version" content="2026-12-07-pwa" />
       </head>
       <body className="font-sans antialiased">
         <Providers>{children}</Providers>

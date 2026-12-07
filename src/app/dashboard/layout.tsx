@@ -1,6 +1,6 @@
 import React from "react";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import DashboardShell from "./dashboard-shell";
 import { needsOnboarding } from "@/lib/auth/onboarding";
 
@@ -9,14 +9,11 @@ interface DashboardLayoutProps {
 }
 
 export default async function DashboardLayout({ children }: DashboardLayoutProps) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user || user.is_anonymous || !user.email_confirmed_at) {
     // Guest (anonymous) sessions are no longer supported: end any leftover one.
-    if (user?.is_anonymous) await supabase.auth.signOut();
+    if (user?.is_anonymous) await (await createClient()).auth.signOut();
     redirect("/auth/login");
   }
 

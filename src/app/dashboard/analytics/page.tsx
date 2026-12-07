@@ -55,6 +55,8 @@ interface AggregatedPeriods {
   categoriesByMonth: Map<string, Map<string, number>>;
   categoriesByYear: Map<string, Map<string, number>>;
   categoriesAllTime: Map<string, number>;
+  /** Largest single row per month ("yyyy-MM"). */
+  maxByMonth: Map<string, number>;
   total: number;
 }
 
@@ -71,6 +73,7 @@ async function getAggregatedPeriods(
     categoriesByMonth: new Map(),
     categoriesByYear: new Map(),
     categoriesAllTime: new Map(),
+    maxByMonth: new Map(),
     total: 0,
   };
 
@@ -100,6 +103,7 @@ async function getAggregatedPeriods(
         category,
         (result.categoriesAllTime.get(category) ?? 0) + amount
       );
+      result.maxByMonth.set(month, Math.max(result.maxByMonth.get(month) ?? 0, amount));
       result.total += amount;
     }
     if (data.length < pageSize) break;
@@ -162,71 +166,43 @@ export default function AnalyticsPage() {
 
   const fetchAnalytics = async () => {
     const supabase = createClient();
+    // Local session read: no network round trip. Row-level security still
+    // limits every query below to this user's rows.
     const {
-      data: { user },
-    } = await supabase.auth.getUser();
+      data: { session },
+    } = await supabase.auth.getSession();
+    const user = session?.user;
 
     if (!user) return;
 
     setLoading(true);
 
     try {
-      const monthlyData: Record<string, MonthlyTrendItem> = {};
-
-      for (let i = 5; i >= 0; i--) {
-        const date = subMonths(new Date(), i);
-        const monthStart = new Date(date.getFullYear(), date.getMonth(), 1);
-        const monthEnd = new Date(date.getFullYear(), date.getMonth() + 1, 0);
-
-        const { data: expenseRows } = await supabase
-          .from("expenses")
-          .select("amount")
-          .eq("user_id", user.id)
-          .gte("date", format(monthStart, "yyyy-MM-dd"))
-          .lte("date", format(monthEnd, "yyyy-MM-dd"))
-          .range(0, 499);
-
-        const { data: incomeRows } = await supabase
-          .from("income")
-          .select("amount")
-          .eq("user_id", user.id)
-          .gte("date", format(monthStart, "yyyy-MM-dd"))
-          .lte("date", format(monthEnd, "yyyy-MM-dd"))
-          .range(0, 499);
-
-        const expenses = (expenseRows ?? []) as AmountRow[];
-        const income = (incomeRows ?? []) as AmountRow[];
-        const expenseSum = expenses.reduce((sum, item) => sum + (item.amount || 0), 0);
-        const incomeSum = income.reduce((sum, item) => sum + (item.amount || 0), 0);
-
-        monthlyData[format(monthStart, "MMM")] = {
-          month: format(monthStart, "MMM"),
-          expenses: expenseSum,
-          income: incomeSum,
-        };
-      }
-
-      const today = new Date();
-      const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-      const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+      // Two queries (run in parallel) give every row we need; the trend and
+      // this month's stats are derived from them instead of the 13 sequential
+      // queries this page used to make, which was slow on mobile networks.
       const [expensePeriods, incomePeriods] = await Promise.all([
         getAggregatedPeriods(supabase, "expenses", user.id),
         getAggregatedPeriods(supabase, "income", user.id),
       ]);
 
-      const { data: currentExpenseRows } = await supabase
-        .from("expenses")
-        .select("amount")
-        .eq("user_id", user.id)
-        .gte("date", format(monthStart, "yyyy-MM-dd"))
-        .lte("date", format(monthEnd, "yyyy-MM-dd"))
-        .range(0, 499);
+      const monthlyData: Record<string, MonthlyTrendItem> = {};
+      for (let i = 5; i >= 0; i--) {
+        const date = subMonths(new Date(), i);
+        const key = format(date, "yyyy-MM");
+        monthlyData[key] = {
+          month: format(date, "MMM"),
+          expenses: expensePeriods.months.get(key) ?? 0,
+          income: incomePeriods.months.get(key) ?? 0,
+        };
+      }
 
-      const currentExpenses = (currentExpenseRows ?? []) as AmountRow[];
-      const totalExpenses = currentExpenses.reduce((sum, item) => sum + (item.amount || 0), 0);
-      const daysInMonth = monthEnd.getDate();
+      const today = new Date();
+      const currentMonth = format(today, "yyyy-MM");
+      const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+      const totalExpenses = expensePeriods.months.get(currentMonth) ?? 0;
       const dailyAverage = Math.round(totalExpenses / daysInMonth);
-      const biggestExpense = Math.max(...currentExpenses.map((item) => item.amount || 0), 0);
+      const biggestExpense = expensePeriods.maxByMonth.get(currentMonth) ?? 0;
 
       setData({
         monthlyTrend: Object.values(monthlyData),
