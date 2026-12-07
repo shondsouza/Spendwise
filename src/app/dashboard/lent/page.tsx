@@ -1,25 +1,30 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { AmountDisplay } from "@/components/shared/amount-display";
 import { AddMoneyGivenDialog } from "@/components/money/add-money-given-dialog";
 import { AddRepaymentDialog } from "@/components/money/add-repayment-dialog";
-import { getMoneyGiven, getGivenRepayments, deleteMoneyGiven } from "@/app/actions/money.actions";
+import { getMoneyGiven, deleteMoneyGiven } from "@/app/actions/money.actions";
 import { formatDate } from "@/lib/utils/date";
 import { formatCurrency } from "@/lib/utils/currency";
 import { HandCoins, Trash2, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import type { MoneyGiven, GivenRepayment } from "@/types/money.types";
-import { confirmIfNeeded } from "@/lib/preferences";
+import type { MoneyGiven } from "@/types/money.types";
+import {
+  confirmIfNeeded,
+  DEFAULT_PREFERENCES,
+  getPreferences,
+  subscribePreferences,
+} from "@/lib/preferences";
 
 export default function LentPage() {
   const [entries, setEntries] = useState<MoneyGiven[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [repayments, setRepayments] = useState<Record<string, GivenRepayment[]>>({});
+  useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
 
   useEffect(() => {
     fetchEntries();
@@ -39,18 +44,8 @@ export default function LentPage() {
     }
   };
 
-  const toggleExpand = async (id: string) => {
-    if (expandedId === id) {
-      setExpandedId(null);
-      return;
-    }
-    setExpandedId(id);
-
-    if (!repayments[id]) {
-      const result = await getGivenRepayments(id);
-        if (result.data) setRepayments({ ...repayments, [id]: result.data });
-      
-    }
+  const toggleExpand = (id: string) => {
+    setExpandedId(expandedId === id ? null : id);
   };
 
   const handleDelete = async (id: string) => {
@@ -74,11 +69,6 @@ export default function LentPage() {
       default:
         return "bg-[rgba(120,120,128,0.12)] text-[var(--text-secondary)]";
     }
-  };
-
-  const getRemaining = (entry: MoneyGiven, reps: GivenRepayment[] | undefined) => {
-    const totalReturned = reps?.reduce((s, r) => s + Number(r.amount), 0) ?? 0;
-    return Number(entry.amount) - totalReturned;
   };
 
   return (
@@ -105,8 +95,8 @@ export default function LentPage() {
       ) : (
         <div className="space-y-3">
           {entries.map((entry) => {
-            const reps = repayments[entry.id];
-            const remaining = getRemaining(entry, reps);
+            const reps = entry.repayments ?? [];
+            const remaining = entry.remaining ?? Number(entry.amount);
             const isExpanded = expandedId === entry.id;
 
             return (
@@ -158,10 +148,7 @@ export default function LentPage() {
                         parentId={entry.id}
                         personName={entry.person_name}
                         remaining={remaining}
-                        onSuccess={() => {
-                          fetchEntries();
-                          setRepayments({});
-                        }}
+                        onSuccess={fetchEntries}
                       />
                     )}
                     <Button
@@ -175,7 +162,7 @@ export default function LentPage() {
                       ) : (
                         <ChevronDown className="h-3.5 w-3.5" />
                       )}
-                      {reps?.length ?? 0} payments
+                      {reps.length} payments
                     </Button>
                     <Button
                       variant="ghost"
@@ -188,7 +175,7 @@ export default function LentPage() {
                   </div>
                 </div>
 
-                {isExpanded && reps && (
+                {isExpanded && (
                   <div
                     className="border-t border-[var(--separator)] bg-[rgba(120,120,128,0.04)] px-5 py-3"
                   >
