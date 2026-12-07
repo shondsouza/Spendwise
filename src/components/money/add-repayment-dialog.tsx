@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import { format } from "date-fns";
+import { currencySymbol } from "@/lib/money/currency-symbol";
 import {
   Dialog,
   DialogContent,
@@ -38,7 +40,7 @@ export function AddRepaymentDialog({
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     amount: "",
-    date: new Date().toISOString().split("T")[0],
+    date: format(new Date(), "yyyy-MM-dd"),
     note: "",
   });
 
@@ -85,7 +87,7 @@ export function AddRepaymentDialog({
     setOpen(false);
     setFormData({
       amount: "",
-      date: new Date().toISOString().split("T")[0],
+      date: format(new Date(), "yyyy-MM-dd"),
       note: "",
     });
   };
@@ -122,7 +124,7 @@ export function AddRepaymentDialog({
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="rep_amount">Amount (₹)</Label>
+              <Label htmlFor="rep_amount">Amount ({currencySymbol()})</Label>
               <Input
                 id="rep_amount"
                 type="number"

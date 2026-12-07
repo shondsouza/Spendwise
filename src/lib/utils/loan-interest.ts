@@ -13,6 +13,22 @@ function toDate(input: string | Date) {
   return input instanceof Date ? input : new Date(input);
 }
 
+function addYearsUTC(date: Date, years: number) {
+  const result = new Date(date.getTime());
+  result.setUTCFullYear(result.getUTCFullYear() + years);
+  return result;
+}
+
+/** Years elapsed from `start` to `date`, counting whole anniversaries plus a fraction of the current year. */
+function yearsSince(start: Date, date: Date) {
+  if (date.getTime() <= start.getTime()) return 0;
+  let whole = date.getUTCFullYear() - start.getUTCFullYear();
+  if (addYearsUTC(start, whole).getTime() > date.getTime()) whole -= 1;
+  const anchor = addYearsUTC(start, whole);
+  const next = addYearsUTC(start, whole + 1);
+  return whole + (date.getTime() - anchor.getTime()) / (next.getTime() - anchor.getTime());
+}
+
 export function calculateLoanBalance(
   entry: MoneyTaken,
   repayments: TakenRepayment[] = [],
@@ -35,84 +51,71 @@ export function calculateLoanBalance(
   const simpleRate = Number(entry.simple_interest_rate ?? 0) / 100;
   const simpleYears = Number(entry.simple_interest_years ?? 0);
   const compoundRate = Number(entry.compound_interest_rate ?? 0) / 100;
-  const freq = Number(entry.compounding_frequency ?? 1);
+  const freq = Number(entry.compounding_frequency || 1);
   const totalTenure = Number(entry.total_tenure_years ?? 0);
 
   const startDate = toDate(entry.taken_date);
-  const simpleEndDate = new Date(startDate.getTime() + simpleYears * MS_PER_YEAR);
-  const tenureEndDate = new Date(startDate.getTime() + totalTenure * MS_PER_YEAR);
+  const simpleEndDate = addYearsUTC(startDate, simpleYears);
+  const tenureEndDate = addYearsUTC(startDate, totalTenure);
+  // Interest accrues only up to today (asOf), and never past the end of the tenure.
   const capDate = asOf < tenureEndDate ? asOf : tenureEndDate;
 
   // Sort repayments ascending
-  const reps = (repayments || [])
-    .map((r) => ({ ...r, paid_date: r.paid_date }))
-    .sort((a, b) => new Date(a.paid_date).getTime() - new Date(b.paid_date).getTime());
+  const reps = [...(repayments || [])].sort(
+    (a, b) => new Date(a.paid_date).getTime() - new Date(b.paid_date).getTime()
+  );
 
+  // Simple interest is charged on principal only and kept in `accruedInterest`;
+  // it is added to the principal (capitalised) when the compound phase starts.
   let balance = principal;
+  let accruedInterest = 0;
   let totalInterest = 0;
+  let capitalised = false;
+  let cursor = startDate;
 
-  // Apply repayments before start as prepayments
-  const preReps = reps.filter((r) => new Date(r.paid_date) < startDate);
-  if (preReps.length > 0) {
-    const preSum = preReps.reduce((s, r) => s + Number(r.amount), 0);
-    balance = Math.max(0, balance - preSum);
-  }
+  const accrueTo = (date: Date) => {
+    const target = date < capDate ? date : capDate;
+    if (target.getTime() <= cursor.getTime()) return;
 
-  // Build event dates: start, repayments, simple end, cap
-  const eventDates = new Set<number>();
-  eventDates.add(startDate.getTime());
-  eventDates.add(capDate.getTime());
-  eventDates.add(simpleEndDate.getTime());
-  eventDates.add(tenureEndDate.getTime());
-  reps.forEach((r) => {
-    const t = new Date(r.paid_date).getTime();
-    if (t >= startDate.getTime() && t <= capDate.getTime()) eventDates.add(t);
-  });
+    if (cursor < simpleEndDate) {
+      const simpleTo = target < simpleEndDate ? target : simpleEndDate;
+      const years = yearsSince(startDate, simpleTo) - yearsSince(startDate, cursor);
+      const interest = balance * simpleRate * years;
+      accruedInterest += interest;
+      totalInterest += interest;
+      cursor = simpleTo;
+    }
 
-  const sortedDates = Array.from(eventDates).sort((a, b) => a - b);
+    if (cursor.getTime() >= simpleEndDate.getTime() && !capitalised) {
+      balance += accruedInterest;
+      accruedInterest = 0;
+      capitalised = true;
+    }
 
-  for (let i = 0; i < sortedDates.length - 1; i++) {
-    const t0 = new Date(sortedDates[i]);
-    const t1 = new Date(sortedDates[i + 1]);
-    if (t1 <= t0) continue;
-
-    // Determine phase at t0
-    const inSimple = t0.getTime() < simpleEndDate.getTime();
-    const intervalEnd = new Date(Math.min(t1.getTime(), simpleEndDate.getTime()));
-
-    if (inSimple) {
-      // simple interest up to either t1 or simpleEndDate
-      const endForSimple = intervalEnd.getTime() > t0.getTime() ? intervalEnd : t0;
-      const years = (endForSimple.getTime() - t0.getTime()) / MS_PER_YEAR;
-      if (years > 0 && simpleRate > 0 && balance > 0) {
-        const interest = balance * simpleRate * years;
-        balance += interest;
-        totalInterest += interest;
-      }
-    } else {
-      // compound for the interval [t0, t1)
-      const years = (t1.getTime() - t0.getTime()) / MS_PER_YEAR;
-      if (years > 0 && compoundRate > 0 && balance > 0) {
-        const periods = years * freq;
-        const newBalance = balance * Math.pow(1 + compoundRate / freq, periods);
-        const interest = newBalance - balance;
+    if (cursor < target) {
+      const years = yearsSince(startDate, target) - yearsSince(startDate, cursor);
+      if (compoundRate > 0 && balance > 0) {
+        const newBalance = balance * Math.pow(1 + compoundRate / freq, years * freq);
+        totalInterest += newBalance - balance;
         balance = newBalance;
-        totalInterest += interest;
       }
+      cursor = target;
     }
+  };
 
-    // Apply repayments that happen exactly at t1
-    const repsAtT1 = reps.filter((r) => new Date(r.paid_date).getTime() === t1.getTime());
-    if (repsAtT1.length > 0) {
-      for (const r of repsAtT1) {
-        const amt = Number(r.amount);
-        balance = Math.max(0, balance - amt);
-      }
-    }
+  for (const r of reps) {
+    accrueTo(new Date(r.paid_date));
+    // A repayment settles accrued interest first, then principal.
+    let amount = Number(r.amount);
+    const towardsInterest = Math.min(accruedInterest, amount);
+    accruedInterest -= towardsInterest;
+    amount -= towardsInterest;
+    balance = Math.max(0, balance - amount);
   }
+  accrueTo(capDate);
 
   // Round
-  const outstanding = Number(balance.toFixed(2));
+  const outstanding = Number((balance + accruedInterest).toFixed(2));
 
   // Determine phase and label at asOf
   let phase: CalcResult['phase'] = 'none';

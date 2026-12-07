@@ -1,25 +1,32 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { AmountDisplay } from "@/components/shared/amount-display";
 import { AddMoneyTakenDialog } from "@/components/money/add-money-taken-dialog";
 import { EditMoneyTakenDialog } from "@/components/money/edit-money-taken-dialog";
 import { AddRepaymentDialog } from "@/components/money/add-repayment-dialog";
-import { getMoneyTaken, getTakenRepayments, deleteMoneyTaken } from "@/app/actions/money.actions";
-import type { MoneyTaken, TakenRepayment } from "@/types/money.types";
+import { getMoneyTaken, deleteMoneyTaken } from "@/app/actions/money.actions";
+import type { MoneyTaken } from "@/types/money.types";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils/date";
+import { formatCurrency } from "@/lib/utils/currency";
+import { calculateLoanBalance } from "@/lib/utils/loan-interest";
 import { HandCoins, Trash2, ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
-import { confirmIfNeeded } from "@/lib/preferences";
+import {
+  confirmIfNeeded,
+  DEFAULT_PREFERENCES,
+  getPreferences,
+  subscribePreferences,
+} from "@/lib/preferences";
 
 export default function BorrowedPage() {
   const [entries, setEntries] = useState<MoneyTaken[]>([]);
-  const [repayments, setRepayments] = useState<Record<string, TakenRepayment[]>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
 
   const refresh = async () => {
     setLoading(true);
@@ -30,12 +37,8 @@ export default function BorrowedPage() {
 
   useEffect(() => { refresh(); }, []);
 
-  const toggle = async (id: string) => {
+  const toggle = (id: string) => {
     setExpanded(expanded === id ? null : id);
-    if (expanded === id || repayments[id]) return;
-    const result = await getTakenRepayments(id);
-      if (result.data) setRepayments((previous) => ({ ...previous, [id]: result.data! }));
-    
   };
 
   const remove = async (id: string) => {
@@ -52,16 +55,16 @@ export default function BorrowedPage() {
         <EmptyState icon={HandCoins} title="No borrowed money yet" description="Track money you need to repay" />
       ) : <div className="space-y-3">
         {entries.map((entry) => {
-          const reps = repayments[entry.id] ?? [];
-          const paid = reps.reduce((sum, item) => sum + Number(item.amount), 0);
-          const remaining = Number(entry.amount) - paid;
+          const reps = entry.repayments ?? [];
+          const balance = calculateLoanBalance(entry, reps);
+          const remaining = balance.outstanding;
           return <div key={entry.id} className="apple-card overflow-hidden">
             <div className="p-5">
               <div className="flex items-start justify-between gap-4">
                 <div><h3 className="text-[17px] font-semibold text-[var(--text-primary)]">{entry.person_name}</h3><p className="mt-1 text-[13px] text-[var(--text-secondary)]">{entry.reason || "Borrowed money"} · {formatDate(entry.taken_date, "dd MMM yyyy")}</p>{entry.due_date && <p className="mt-1 text-[12px] text-[var(--text-tertiary)]">Due: {formatDate(entry.due_date, "dd MMM yyyy")}</p>}</div>
                 <AmountDisplay amount={Number(entry.amount)} variant="danger" />
               </div>
-              <p className="mt-2 text-[12px] text-[var(--text-secondary)]">Remaining: ₹{Math.max(0, remaining).toFixed(2)}</p>
+              <p className="mt-2 text-[12px] text-[var(--text-secondary)]">Remaining: {formatCurrency(remaining)}{entry.has_interest && ` · interest to date ${formatCurrency(balance.totalInterestAccrued)} · ${balance.phaseLabel}`}</p>
               <div className="mt-4 flex items-center gap-2">
                 {remaining > 0 && <AddRepaymentDialog type="taken" parentId={entry.id} personName={entry.person_name} remaining={remaining} onSuccess={refresh} />}
                 <EditMoneyTakenDialog entry={entry} onSuccess={refresh} />

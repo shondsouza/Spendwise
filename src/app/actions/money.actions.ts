@@ -8,6 +8,14 @@ import {
   addMoneyTakenSchema,
   addTakenRepaymentSchema,
 } from "@/lib/validations/money.schema";
+import {
+  attachGivenRepayments,
+  attachTakenRepayments,
+  exceedsRemaining,
+  givenRemaining,
+  takenRemaining,
+} from "@/lib/money/balance";
+import type { GivenRow, TakenRow } from "@/lib/money/balance";
 
 // ─── MONEY GIVEN (Lent) ─────────────────────────────────────────────
 
@@ -23,7 +31,7 @@ export async function getMoneyGiven(limit = 50, offset = 0) {
 
   const { data, error, count } = await supabase
     .from("money_given")
-    .select("*", { count: "exact" })
+    .select("*, given_repayments(*)", { count: "exact" })
     .eq("user_id", user.id)
     .order("given_date", { ascending: false })
     .range(offset, offset + limit - 1);
@@ -32,7 +40,7 @@ export async function getMoneyGiven(limit = 50, offset = 0) {
     return { data: null, error: error.message, count: 0 };
   }
 
-  return { data, error: null, count: count || 0 };
+  return { data: (data as GivenRow[]).map(attachGivenRepayments), error: null, count: count || 0 };
 }
 
 export async function addMoneyGiven(formData: FormData) {
@@ -132,23 +140,21 @@ export async function addGivenRepayment(formData: FormData) {
   }
 
   // Guard: repayment cannot exceed remaining amount
-  const { data: existing } = await supabase
+  const { data: existing, error: existingError } = await supabase
     .from("money_given")
-    .select("amount")
+    .select("amount, given_repayments(amount)")
     .eq("id", parsed.data.given_id)
     .eq("user_id", user.id)
     .single();
 
-  const { data: repayments } = await supabase
-    .from("given_repayments")
-    .select("amount")
-    .eq("given_id", parsed.data.given_id);
+  if (existingError) {
+    return { data: null, error: existingError.message };
+  }
 
-  const totalRepaid = repayments?.reduce((s, r) => s + Number(r.amount), 0) ?? 0;
-  const remaining = Number(existing?.amount ?? 0) - totalRepaid;
+  const remaining = givenRemaining(existing.amount, existing.given_repayments);
 
-  if (parsed.data.amount > remaining) {
-    return { data: null, error: `Amount exceeds remaining balance of ₹${remaining.toFixed(2)}` };
+  if (exceedsRemaining(parsed.data.amount, remaining)) {
+    return { data: null, error: "Amount exceeds the remaining balance" };
   }
 
   const { data, error } = await supabase
@@ -180,7 +186,7 @@ export async function getMoneyTaken(limit = 50, offset = 0) {
 
   const { data, error, count } = await supabase
     .from("money_taken")
-    .select("*", { count: "exact" })
+    .select("*, taken_repayments(*)", { count: "exact" })
     .eq("user_id", user.id)
     .order("taken_date", { ascending: false })
     .range(offset, offset + limit - 1);
@@ -189,7 +195,7 @@ export async function getMoneyTaken(limit = 50, offset = 0) {
     return { data: null, error: error.message, count: 0 };
   }
 
-  return { data, error: null, count: count || 0 };
+  return { data: (data as TakenRow[]).map(attachTakenRepayments), error: null, count: count || 0 };
 }
 
 export async function addMoneyTaken(formData: FormData) {
@@ -321,24 +327,23 @@ export async function addTakenRepayment(formData: FormData) {
     return { data: null, error: parsed.error.errors[0].message };
   }
 
-  // Guard: repayment cannot exceed remaining amount
-  const { data: existing } = await supabase
+  // Guard: repayment cannot exceed remaining amount (principal plus interest accrued so far)
+  const { data: existing, error: existingError } = await supabase
     .from("money_taken")
-    .select("amount")
+    .select("*, taken_repayments(*)")
     .eq("id", parsed.data.taken_id)
     .eq("user_id", user.id)
     .single();
 
-  const { data: repayments } = await supabase
-    .from("taken_repayments")
-    .select("amount")
-    .eq("taken_id", parsed.data.taken_id);
+  if (existingError) {
+    return { data: null, error: existingError.message };
+  }
 
-  const totalPaid = repayments?.reduce((s, r) => s + Number(r.amount), 0) ?? 0;
-  const remaining = Number(existing?.amount ?? 0) - totalPaid;
+  const entry = attachTakenRepayments(existing as TakenRow);
+  const remaining = takenRemaining(entry, entry.repayments ?? []);
 
-  if (parsed.data.amount > remaining) {
-    return { data: null, error: `Amount exceeds remaining balance of ₹${remaining.toFixed(2)}` };
+  if (exceedsRemaining(parsed.data.amount, remaining)) {
+    return { data: null, error: "Amount exceeds the remaining balance" };
   }
 
   const { data, error } = await supabase

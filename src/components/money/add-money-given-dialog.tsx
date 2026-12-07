@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import { format } from "date-fns";
+import { currencySymbol } from "@/lib/money/currency-symbol";
 import {
   Dialog,
   DialogContent,
@@ -28,7 +30,7 @@ export function AddMoneyGivenDialog({ onSuccess }: AddMoneyGivenDialogProps) {
   const [formData, setFormData] = useState({
     person_name: "",
     amount: "",
-    given_date: new Date().toISOString().split("T")[0],
+    given_date: format(new Date(), "yyyy-MM-dd"),
     reason: "",
     expected_return: "",
   });
@@ -55,7 +57,7 @@ export function AddMoneyGivenDialog({ onSuccess }: AddMoneyGivenDialogProps) {
         setFormData({
           person_name: "",
           amount: "",
-          given_date: new Date().toISOString().split("T")[0],
+          given_date: format(new Date(), "yyyy-MM-dd"),
           reason: "",
           expected_return: "",
         });
@@ -97,7 +99,7 @@ export function AddMoneyGivenDialog({ onSuccess }: AddMoneyGivenDialogProps) {
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="amount">Amount (₹)</Label>
+              <Label htmlFor="amount">Amount ({currencySymbol()})</Label>
               <Input
                 id="amount"
                 type="number"
