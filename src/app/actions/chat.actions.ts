@@ -1,7 +1,16 @@
 "use server";
 
-import { endOfMonth, format, startOfDay, startOfMonth, subDays } from "date-fns";
+import { format, parseISO } from "date-fns";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAmountsInRange } from "@/app/dashboard/(overview)/dashboard-data";
+import { sumAmounts } from "@/components/dashboard/spending-stats";
+import {
+  addDaysToDate,
+  getLocalMonthBounds,
+  resolveTimeZone,
+  TIME_ZONE_COOKIE,
+} from "@/lib/utils/local-date";
 import { formatCurrency } from "@/lib/utils/currency";
 import { canUseChatbot } from "@/lib/constants/chatbot";
 
@@ -17,7 +26,19 @@ type FinancialRecord = {
   date: string;
 };
 
-async function askGemini(question: string, userId: string): Promise<ChatResponse> {
+/** The user's timezone, from the cookie the dashboard sets (see TimeZoneSync). */
+async function getUserTimeZone() {
+  const cookieStore = await cookies();
+  return resolveTimeZone(cookieStore.get(TIME_ZONE_COOKIE)?.value);
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Object && "message" in error && typeof error.message === "string"
+    ? error.message
+    : fallback;
+}
+
+async function askGemini(question: string, userId: string, today: string): Promise<ChatResponse> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return {
@@ -52,7 +73,7 @@ async function askGemini(question: string, userId: string): Promise<ChatResponse
   const prompt = `You are the SpendWise dashboard assistant. Answer only questions about this web app and the user's personal financial data. Do not answer general knowledge, news, medical, legal, coding, or unrelated questions. If unrelated, say you can only help with SpendWise. Be concise and do not invent data. Use the supplied records when relevant.
 
 User question: ${question}
-Today's date is ${new Date().toISOString().slice(0, 10)}. Interpret relative dates such as "yesterday" from this date. Expense dates are stored as YYYY-MM-DD.
+Today's date is ${today}. Interpret relative dates such as "yesterday" from this date. Expense dates are stored as YYYY-MM-DD.
 
 Recent expense records:
 ${JSON.stringify(expenses)}
@@ -117,69 +138,49 @@ For a total or calculation question, reply with one complete short sentence cont
   }
 }
 
-async function getCurrentBalance(userId: string): Promise<ChatResponse> {
+async function getCurrentBalance(
+  userId: string,
+  month: { monthStart: string; monthEnd: string }
+): Promise<ChatResponse> {
   const supabase = await createClient();
-  const now = new Date();
-  const monthStart = format(startOfMonth(now), "yyyy-MM-dd");
-  const monthEnd = format(endOfMonth(now), "yyyy-MM-dd");
+  const range = { from: month.monthStart, to: month.monthEnd };
 
-  const [{ data: income, error: incomeError }, { data: expenses, error: expensesError }] =
-    await Promise.all([
-      supabase
-        .from("income")
-        .select("amount")
-        .eq("user_id", userId)
-        .gte("date", monthStart)
-        .lte("date", monthEnd)
-        .range(0, 9999),
-      supabase
-        .from("expenses")
-        .select("amount")
-        .eq("user_id", userId)
-        .gte("date", monthStart)
-        .lte("date", monthEnd)
-        .range(0, 9999),
+  let totalIncome: number;
+  let totalExpenses: number;
+  try {
+    // Paged, so a month with more than 1000 rows is summed in full.
+    const [income, expenses] = await Promise.all([
+      fetchAmountsInRange(supabase, "income", userId, range),
+      fetchAmountsInRange(supabase, "expenses", userId, range),
     ]);
-
-  if (incomeError || expensesError) {
-    return {
-      data: null,
-      error: incomeError?.message || expensesError?.message || "Unable to calculate your balance.",
-    };
+    totalIncome = sumAmounts(income);
+    totalExpenses = sumAmounts(expenses);
+  } catch (error) {
+    return { data: null, error: errorMessage(error, "Unable to calculate your balance.") };
   }
 
-  const totalIncome = (income ?? []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
-  const totalExpenses = (expenses ?? []).reduce(
-    (sum, row) => sum + (Number(row.amount) || 0),
-    0
-  );
-
   return {
-    data: `Your current balance for ${format(now, "MMMM")} is ${formatCurrency(totalIncome - totalExpenses)} (income ${formatCurrency(totalIncome)} minus expenses ${formatCurrency(totalExpenses)}).`,
+    data: `Your current balance for ${format(parseISO(month.monthStart), "MMMM")} is ${formatCurrency(totalIncome - totalExpenses)} (income ${formatCurrency(totalIncome)} minus expenses ${formatCurrency(totalExpenses)}).`,
     error: null,
   };
 }
 
 async function getExpenseTotal(
   userId: string,
-  startDate: Date,
-  endDate: Date,
+  startDate: string,
+  endDate: string,
   periodLabel: string
 ): Promise<ChatResponse> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("expenses")
-    .select("amount")
-    .eq("user_id", userId)
-    .gte("date", format(startDate, "yyyy-MM-dd"))
-    .lte("date", format(endDate, "yyyy-MM-dd"))
-    .range(0, 9999);
-
-  if (error) {
-    return { data: null, error: error.message };
+  let total: number;
+  try {
+    total = sumAmounts(
+      await fetchAmountsInRange(supabase, "expenses", userId, { from: startDate, to: endDate })
+    );
+  } catch (error) {
+    return { data: null, error: errorMessage(error, "Unable to load your expenses.") };
   }
 
-  const total = (data ?? []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   return {
     data: `You spent ${formatCurrency(total)} ${periodLabel}.`,
     error: null,
@@ -215,22 +216,24 @@ export async function answerDashboardQuestion(message: string): Promise<ChatResp
     };
   }
 
+  // "Today" and "this month" in the user's timezone, not the server's (UTC).
+  const bounds = getLocalMonthBounds(new Date(), await getUserTimeZone());
+
   if (/\b(balance|current balance|net balance)\b/i.test(question)) {
-    return getCurrentBalance(user.id);
+    return getCurrentBalance(user.id, bounds);
   }
 
-  const now = new Date();
   if (
     /\b(total|how much|spent|spend|expense|expenses)\b/.test(normalized) &&
     /\bthis month\b/.test(normalized)
   ) {
-    return getExpenseTotal(user.id, startOfMonth(now), endOfMonth(now), "this month");
+    return getExpenseTotal(user.id, bounds.monthStart, bounds.monthEnd, "this month");
   }
 
   if (/\b(spent|spend|expense|expenses)\b/.test(normalized) && /\byesterday\b/.test(normalized)) {
-    const yesterday = subDays(startOfDay(now), 1);
+    const yesterday = addDaysToDate(bounds.today, -1);
     return getExpenseTotal(user.id, yesterday, yesterday, "yesterday");
   }
 
-  return askGemini(question, user.id);
+  return askGemini(question, user.id, bounds.today);
 }
