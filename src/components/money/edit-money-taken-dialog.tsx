@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { currencySymbol } from '@/lib/money/currency-symbol';
 import {
   Dialog,
   DialogContent,
@@ -129,7 +130,7 @@ export function EditMoneyTakenDialog({
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="amount">Amount (₹)</Label>
+              <Label htmlFor="amount">Amount ({currencySymbol()})</Label>
               <Input
                 id="amount"
                 type="number"
