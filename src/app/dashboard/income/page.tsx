@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { getIncome, deleteIncome } from "@/app/actions/income.actions";
+import { getIncome, deleteIncome, getIncomePeriodSummary } from "@/app/actions/income.actions";
 import { PageHeader } from "@/components/shared/page-header";
 import { Income } from "@/types";
 import { toast } from "sonner";
@@ -22,11 +22,16 @@ import { formatDate } from "@/lib/utils/date";
 import { AddIncomeDialog } from "@/components/income/add-income-dialog";
 import { MobileLedgerPage } from "@/components/shared/mobile-ledger-page";
 import { confirmIfNeeded } from "@/lib/preferences";
+import { LEDGER_PAGE_SIZE } from "@/lib/utils/ledger";
 
 export default function IncomePage() {
   const [incomeList, setIncomeList] = useState<Income[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [summaryKey, setSummaryKey] = useState(0);
   const [editingIncome, setEditingIncome] = useState<Income | undefined>();
+  const hasMore = incomeList.length < totalCount;
 
   useEffect(() => {
     fetchIncome();
@@ -35,14 +40,41 @@ export default function IncomePage() {
   const fetchIncome = async () => {
     setLoading(true);
     try {
-      const result = await getIncome(100);
-      if (result.data) {
+      const result = await getIncome(LEDGER_PAGE_SIZE, 0);
+      if (result.error) {
+        toast.error(result.error);
+      } else if (result.data) {
         setIncomeList(result.data);
+        setTotalCount(result.count);
       }
     } catch {
       toast.error("Failed to load income");
     } finally {
       setLoading(false);
+    }
+  };
+
+  // After an add or edit: reload the first page and the mobile period total.
+  const refreshIncome = () => {
+    fetchIncome();
+    setSummaryKey((key) => key + 1);
+  };
+
+  const loadMoreIncome = async () => {
+    setLoadingMore(true);
+    try {
+      const result = await getIncome(LEDGER_PAGE_SIZE, incomeList.length);
+      if (result.error) {
+        toast.error(result.error);
+      } else if (result.data) {
+        const page = result.data;
+        setIncomeList((loaded) => [...loaded, ...page.filter((row) => !loaded.some((e) => e.id === row.id))]);
+        setTotalCount(result.count);
+      }
+    } catch {
+      toast.error("Failed to load more income");
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -55,6 +87,8 @@ export default function IncomePage() {
         } else {
           toast.success("Income deleted successfully!");
           setIncomeList(incomeList.filter((e) => e.id !== id));
+          setTotalCount((count) => Math.max(count - 1, 0));
+          setSummaryKey((key) => key + 1);
         }
       } catch {
         toast.error("Failed to delete income");
@@ -76,9 +110,14 @@ export default function IncomePage() {
               setEditingIncome(income);
             }
           }}
+          fetchPeriodSummary={getIncomePeriodSummary}
+          refreshKey={summaryKey}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          onLoadMore={loadMoreIncome}
           addAction={
             <AddIncomeDialog
-              onSuccess={fetchIncome}
+              onSuccess={refreshIncome}
               trigger={<button type="button" className="mobile-ledger-add"><Plus className="h-4 w-4" /> Add</button>}
             />
           }
@@ -86,7 +125,7 @@ export default function IncomePage() {
         {editingIncome && (
           <AddIncomeDialog
             income={editingIncome}
-            onSuccess={fetchIncome}
+            onSuccess={refreshIncome}
             onClose={() => setEditingIncome(undefined)}
           />
         )}
@@ -96,7 +135,7 @@ export default function IncomePage() {
         <PageHeader
           title="💰 Income"
           description="Track and manage all your income sources"
-          action={<AddIncomeDialog onSuccess={fetchIncome} />}
+          action={<AddIncomeDialog onSuccess={refreshIncome} />}
         />
 
         {loading ? (
@@ -160,6 +199,17 @@ export default function IncomePage() {
               </TableBody>
             </Table>
         </div>
+        )}
+
+        {!loading && hasMore && (
+          <div className="mt-4 flex flex-col items-center gap-2">
+            <p className="text-[12px] text-[var(--text-tertiary)]">
+              Showing {incomeList.length} of {totalCount}
+            </p>
+            <Button type="button" variant="outline" onClick={loadMoreIncome} disabled={loadingMore}>
+              {loadingMore ? "Loading…" : "Load more"}
+            </Button>
+          </div>
         )}
       </div>
     </div>

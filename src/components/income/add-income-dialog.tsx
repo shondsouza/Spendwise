@@ -27,6 +27,9 @@ import { addIncome, updateIncome } from "@/app/actions/income.actions";
 import { getCategories } from "@/app/actions/category.actions";
 import { toast } from "sonner";
 import { Category, Income } from "@/types";
+import { localDateString } from "@/lib/utils/ledger";
+import { getCurrencySymbol } from "@/lib/utils/ledger-format";
+import { MAX_AMOUNT } from "@/lib/validations/expense.schema";
 
 interface AddIncomeDialogProps {
   onSuccess?: () => void;
@@ -35,14 +38,15 @@ interface AddIncomeDialogProps {
   onClose?: () => void;
 }
 
-const emptyForm = {
+// A function, so the default date is today's local date when the form is used, not when the module loaded.
+const emptyForm = () => ({
   title: "",
   amount: "",
   category: "",
-  date: new Date().toISOString().split("T")[0],
+  date: localDateString(),
   source: "",
   notes: "",
-};
+});
 
 export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddIncomeDialogProps) {
   const [open, setOpen] = useState(false);
@@ -63,7 +67,7 @@ export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddInco
         title: income?.title || "",
         amount: income?.amount.toString() || "",
         category: income?.category || "",
-        date: income?.date || new Date().toISOString().split("T")[0],
+        date: income?.date || localDateString(),
         source: income?.source || "",
         notes: income?.notes || "",
       });
@@ -111,7 +115,7 @@ export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddInco
       } else {
         toast.success(isEditing ? "Income updated successfully!" : "Income added successfully!");
         setOpen(false);
-        setFormData(emptyForm);
+        setFormData(emptyForm());
         onSuccess?.();
       }
     } catch {
@@ -161,11 +165,13 @@ export function AddIncomeDialog({ onSuccess, income, trigger, onClose }: AddInco
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="amount">Amount (₹)</Label>
+              <Label htmlFor="amount">Amount ({getCurrencySymbol()})</Label>
               <Input
                 id="amount"
                 type="number"
                 step="0.01"
+                min="0.01"
+                max={MAX_AMOUNT}
                 placeholder="0.00"
                 value={formData.amount}
                 onChange={(e) => setFormData({ ...formData, amount: e.target.value })}

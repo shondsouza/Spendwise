@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { getPageRange, isIsoDate, sumAllPages } from "@/lib/utils/ledger";
 import { expenseSchema } from "@/lib/validations/expense.schema";
 
 export async function addExpense(formData: FormData) {
@@ -130,7 +131,7 @@ export async function getExpenses(
     return { data: null, error: "Unauthorized", count: 0 };
   }
 
-  const pageSize = Math.min(Math.max(limit, 1), 20);
+  const { from, to } = getPageRange(offset, limit);
 
   let query = supabase
     .from("expenses")
@@ -158,13 +159,49 @@ export async function getExpenses(
     query = query.lte("amount", filters.maxAmount);
   }
 
+  // Tie-break on created_at and id so offset pages never repeat or skip rows with the same date.
   const { data, error, count } = await query
     .order("date", { ascending: false })
-    .range(offset, offset + pageSize - 1);
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, to);
 
   if (error) {
     return { data: null, error: error.message, count: 0 };
   }
 
   return { data, error: null, count: count || 0 };
+}
+
+/** Total and number of expenses rows dated startDate..endDate (inclusive), across every row, not one page. */
+export async function getExpensePeriodSummary(startDate: string, endDate: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user || user.is_anonymous) {
+    return { data: null, error: "Unauthorized" };
+  }
+
+  if (!isIsoDate(startDate) || !isIsoDate(endDate)) {
+    return { data: null, error: "Invalid date range" };
+  }
+
+  const result = await sumAllPages(async (from, to) =>
+    supabase
+      .from("expenses")
+      .select("amount", { count: from === 0 ? "exact" : undefined })
+      .eq("user_id", user.id)
+      .gte("date", startDate)
+      .lte("date", endDate)
+      .order("id")
+      .range(from, to)
+  );
+
+  if (result.error) {
+    return { data: null, error: result.error };
+  }
+
+  return { data: { total: result.total, count: result.count }, error: null };
 }
