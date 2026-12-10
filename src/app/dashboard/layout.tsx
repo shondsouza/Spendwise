@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import DashboardShell from "./dashboard-shell";
 import { needsOnboarding } from "@/lib/auth/onboarding";
+import { RefreshOnLaunch } from "@/components/shared/refresh-on-launch";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -28,6 +29,8 @@ export default async function DashboardLayout({ children }: DashboardLayoutProps
 
   return (
     <DashboardShell userName={userName}>
+      {/* The installed app may open this page from its saved copy: refresh it if so. */}
+      <RefreshOnLaunch renderedAt={Date.now()} />
       {children}
     </DashboardShell>
   );

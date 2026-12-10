@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     title: APP_NAME,
     description: APP_DESCRIPTION,
   },
-  manifest: "/manifest.json?v=2026-12-07-pwa",
+  manifest: "/manifest.json?v=2026-12-10-icons-full",
 };
 
 export const viewport: Viewport = {
@@ -64,9 +64,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="format-detection" content="telephone=no" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="msapplication-config" content="/icons/browserconfig.xml" />
-        <meta name="msapplication-TileColor" content="#0d0f1a" />
+        <meta name="msapplication-TileColor" content="#272e49" />
         <meta name="msapplication-tap-highlight" content="no" />
-        <meta name="pwa-version" content="2026-12-07-pwa" />
+        <meta name="pwa-version" content="2026-12-10-icons-full" />
       </head>
       <body className="font-sans antialiased">
         <Providers>{children}</Providers>

@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, Download, Monitor, Share, PlusSquare } from "lucide-react";
+import { X, Share, PlusSquare } from "lucide-react";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { Button } from "@/components/ui/button";
 import { useHaptic } from "@/hooks/use-haptic";
 import { isIOS, isStandaloneDisplay } from "@/lib/pwa";
@@ -117,9 +118,8 @@ export function PWAInstallBanner() {
       aria-label="Install SpendWise"
     >
       <div className="mx-auto flex max-w-2xl items-center gap-3 glass-menu rounded-[22px] p-3 md:items-start md:p-4">
-        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--apple-blue)] text-white shadow-sm">
-          {isDesktop ? <Monitor className="h-5 w-5" /> : <Download className="h-5 w-5" />}
-        </div>
+        {/* The real app icon, so people see what will land on their home screen. */}
+        <BrandLogo size={44} priority className="drop-shadow-sm" />
 
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-semibold text-[var(--text-primary)]">

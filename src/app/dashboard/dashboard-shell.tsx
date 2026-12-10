@@ -292,15 +292,16 @@ export default function DashboardShell({ children, userName }: DashboardShellPro
         )}
       >
         <header
-          className="mobile-app-header sticky top-0 z-30 flex items-center justify-between border-b px-5 py-4 md:hidden"
+          className="mobile-app-header sticky top-0 z-30 flex items-center justify-between gap-3 border-b px-4 py-3.5 min-[380px]:px-5 min-[380px]:py-4 md:hidden"
         >
           <Link
             href="/dashboard"
             aria-label="Go to dashboard"
-            className="flex items-center gap-3 text-left"
+            className="flex min-w-0 items-center gap-2.5 text-left min-[380px]:gap-3"
           >
             <BrandLogo size={36} priority />
-            <span className="max-w-[58vw] truncate text-[26px] font-bold tracking-[-1px] text-[var(--text-primary)]">
+            {/* min-w-0 lets the title truncate instead of sliding under the header buttons on narrow phones */}
+            <span className="min-w-0 truncate text-[23px] font-bold tracking-[-0.8px] text-[var(--text-primary)] min-[380px]:text-[26px] min-[380px]:tracking-[-1px]">
               {pathname === "/dashboard" ? "SpendWise" : pageTitle}
             </span>
           </Link>
