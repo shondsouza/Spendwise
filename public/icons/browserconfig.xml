@@ -3,7 +3,7 @@
     <msapplication>
         <tile>
             <square150x150logo src="/brand/mstile-150.png"/>
-            <TileColor>#0d0f1a</TileColor>
+            <TileColor>#272e49</TileColor>
         </tile>
     </msapplication>
 </browserconfig>

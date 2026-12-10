@@ -1,7 +1,8 @@
 import { clientsClaim, setCacheNameDetails } from 'workbox-core';
 import { precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
-import { CacheFirst, NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies';
+import { CacheFirst, NetworkFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
+import { enable as enableNavigationPreload } from 'workbox-navigation-preload';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 
@@ -14,6 +15,11 @@ setCacheNameDetails({
 
 clientsClaim();
 self.skipWaiting();
+
+// Start the page request while the service worker itself is still booting
+// (often 100-500 ms on a phone after the app was idle), instead of after it.
+// Workbox strategies pick up event.preloadResponse automatically.
+enableNavigationPreload();
 
 cleanupOutdatedCaches();
 // next-pwa's `fallbacks` option usually adds /offline.html to the manifest
@@ -61,13 +67,25 @@ const staticCache = new StaleWhileRevalidate({
 
 // Pages are cached so the app opens offline. Only real 200 responses are kept
 // (never opaque or redirected ones), and the app clears this cache on sign-out.
+const PAGE_CACHE = 'spendwise-pages';
+const pageCachePlugins = () => [
+  new CacheableResponsePlugin({ statuses: [200] }),
+  new ExpirationPlugin({ maxEntries: 40, maxAgeSeconds: 7 * 24 * 60 * 60 }),
+];
+
 const pageCache = new NetworkFirst({
-  cacheName: 'spendwise-pages',
+  cacheName: PAGE_CACHE,
   networkTimeoutSeconds: 4,
-  plugins: [
-    new CacheableResponsePlugin({ statuses: [200] }),
-    new ExpirationPlugin({ maxEntries: 40, maxAgeSeconds: 7 * 24 * 60 * 60 }),
-  ],
+  plugins: pageCachePlugins(),
+});
+
+// App screens open instantly from the copy saved on the last visit, while a
+// fresh copy is fetched in the background. The page notices it was served
+// from cache (see RefreshOnLaunch) and pulls the latest numbers right away,
+// so a cold server start (1-2 s) no longer holds the app on its splash screen.
+const appScreenCache = new StaleWhileRevalidate({
+  cacheName: PAGE_CACHE,
+  plugins: pageCachePlugins(),
 });
 
 registerRoute(({ request }) => request.destination === 'image', imageCache);
@@ -84,23 +102,27 @@ registerRoute(
 // financial data and are keyed by URL only, so a shared device could serve
 // them to the next account. Auth and data calls always go to the network.
 
-const navigationHandler = async ({ event, request }) => {
+const navigationHandler = async ({ event, request, url }) => {
   try {
     // Workbox needs the request passed explicitly when given an options
     // object; without it every navigation threw and showed the offline page.
-    return await pageCache.handle({ event, request });
+    const strategy = url.pathname.startsWith('/dashboard') ? appScreenCache : pageCache;
+    return await strategy.handle({ event, request });
   } catch (error) {
     console.warn('[sw] navigation failed, showing offline page', error);
     return caches.match('/offline.html', { ignoreSearch: true });
   }
 };
 
+// OAuth / magic-link callbacks must never be served from cache. They still
+// need a handler: with navigation preload on, an unhandled navigation would
+// be requested twice, and a one-time sign-in code can only be used once.
+const NEVER_CACHE = [/^\/auth\/callback/, /^\/auth\/confirm/, /^\/api\//];
 registerRoute(
-  new NavigationRoute(navigationHandler, {
-    // OAuth / magic-link callbacks must never be served from cache.
-    denylist: [/^\/auth\/callback/, /^\/auth\/confirm/, /^\/api\//],
-  })
+  ({ request, url }) => request.mode === 'navigate' && NEVER_CACHE.some((re) => re.test(url.pathname)),
+  new NetworkOnly()
 );
+registerRoute(new NavigationRoute(navigationHandler, { denylist: NEVER_CACHE }));
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
@@ -108,7 +130,9 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Drop the old Supabase response cache left behind by earlier versions.
+// Drop the old Supabase response cache left behind by earlier versions, and
+// the saved pages: they point at the previous build's scripts, which this
+// version no longer has, so opening one would load a broken page.
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.delete('spendwise-api'));
+  event.waitUntil(Promise.all([caches.delete('spendwise-api'), caches.delete(PAGE_CACHE)]));
 });

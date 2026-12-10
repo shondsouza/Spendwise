@@ -9,9 +9,10 @@
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone"],
+  "launch_handler": { "client_mode": ["navigate-existing", "auto"] },
   "orientation": "portrait",
   "background_color": "#f5f5f7",
-  "theme_color": "#000000",
+  "theme_color": "#f5f5f7",
   "categories": ["finance", "productivity"],
   "prefer_related_applications": false,
   "icons": [
