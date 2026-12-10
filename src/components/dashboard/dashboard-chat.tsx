@@ -2,7 +2,7 @@
 
 import { FormEvent, Fragment, KeyboardEvent, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, PanInfo, useDragControls, useReducedMotion } from "framer-motion";
 import { ArrowUp, Check, Copy, MessageCircle, RotateCcw, Sparkles, X } from "lucide-react";
 import { answerDashboardQuestion } from "@/app/actions/chat.actions";
 import { cn } from "@/lib/utils/cn";
@@ -108,6 +108,44 @@ function Avatar() {
   );
 }
 
+/** True below the md breakpoint, where the chat is a bottom sheet instead of a floating card. */
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobile(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return isMobile;
+}
+
+/**
+ * The visible height and how much of the screen the on-screen keyboard covers, so the
+ * sheet can sit on top of the keyboard instead of behind it.
+ */
+function useVisualViewport(active: boolean) {
+  const [state, setState] = useState({ height: 0, keyboard: 0 });
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!active || !viewport) return;
+    const update = () => {
+      const keyboard = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      // Ignore the few pixels browser chrome can shift by; only a keyboard counts.
+      setState({ height: viewport.height, keyboard: keyboard > 80 ? keyboard : 0 });
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+    };
+  }, [active]);
+  return state;
+}
+
 export function DashboardChat() {
   const reduceMotion = useReducedMotion();
   const [mounted, setMounted] = useState(false);
@@ -120,6 +158,11 @@ export function DashboardChat() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastQuestion = useRef("");
+  const isMobile = useIsMobile();
+  // Phones: the sheet opens at about two thirds of the screen; drag it up for full height.
+  const [expanded, setExpanded] = useState(false);
+  const dragControls = useDragControls();
+  const viewport = useVisualViewport(open && isMobile);
 
   // On phones the floating button would sit on top of the amounts column, so
   // the chat opens from a button in the app header (see DashboardShell).
@@ -143,10 +186,25 @@ export function DashboardChat() {
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
   }, [messages, isPending, open, reduceMotion]);
 
-  // Focus the box on open; Escape closes
+  // Each time the sheet opens it starts compact, and the page behind it stays put.
+  useEffect(() => {
+    if (!open) {
+      setExpanded(false);
+      return;
+    }
+    if (!isMobile) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [open, isMobile]);
+
+  // Focus the box on open (not on phones, where the keyboard would cover half the
+  // sheet before the person has read anything); Escape closes
   useEffect(() => {
     if (!open) return;
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 200);
+    const timer = isMobile ? undefined : window.setTimeout(() => inputRef.current?.focus(), 200);
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
@@ -155,7 +213,7 @@ export function DashboardChat() {
       window.clearTimeout(timer);
       window.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, isMobile]);
 
   // Grow the box with its text, up to a few lines
   useEffect(() => {
@@ -222,7 +280,18 @@ export function DashboardChat() {
   const clearChat = () => {
     setMessages([newGreeting()]);
     setInput("");
-    inputRef.current?.focus();
+    if (!isMobile) inputRef.current?.focus();
+  };
+
+  // Drag the handle: up for full height, down to shrink, a firm swipe down to close.
+  const handleDragEnd = (_event: unknown, info: PanInfo) => {
+    const { offset, velocity } = info;
+    if (offset.y > 90 || velocity.y > 500) {
+      if (expanded && velocity.y < 900 && offset.y < 260) setExpanded(false);
+      else setOpen(false);
+    } else if (offset.y < -40 || velocity.y < -400) {
+      setExpanded(true);
+    }
   };
 
   if (!mounted) return null;
@@ -230,6 +299,18 @@ export function DashboardChat() {
   const onlyGreeting = messages.length === 1;
   const lastMessage = messages[messages.length - 1];
   const canRetry = !isPending && lastMessage?.isError && lastQuestion.current;
+
+  // Phone sheet geometry. With the keyboard up there is little room, so take all of it.
+  const keyboardOpen = isMobile && viewport.keyboard > 0;
+  const fullHeight = viewport.height
+    ? `calc(${viewport.height}px - max(env(safe-area-inset-top), 12px) - 8px)`
+    : "calc(100dvh - max(env(safe-area-inset-top), 12px) - 8px)";
+  const mobileStyle = isMobile
+    ? {
+        bottom: viewport.keyboard,
+        height: expanded || keyboardOpen ? fullHeight : `min(68dvh, ${fullHeight})`,
+      }
+    : undefined;
 
   const headerButton = headerSlot
     ? createPortal(
@@ -268,24 +349,53 @@ export function DashboardChat() {
             key="panel"
             aria-label="SpendWise AI"
             role="dialog"
-            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.98 }}
+            aria-modal={isMobile || undefined}
+            initial={
+              reduceMotion ? { opacity: 0 } : isMobile ? { y: "100%" } : { opacity: 0, y: 24, scale: 0.98 }
+            }
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
-            transition={{ type: "spring", damping: 28, stiffness: 340 }}
-            style={{ transformOrigin: "bottom right" }}
+            exit={reduceMotion ? { opacity: 0 } : isMobile ? { y: "100%" } : { opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ type: "spring", damping: 32, stiffness: 360 }}
+            drag={isMobile ? "y" : false}
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0.08, bottom: 0.7 }}
+            onDragEnd={handleDragEnd}
+            style={{ transformOrigin: "bottom right", ...mobileStyle }}
             className={cn(
               "dialog flex flex-col overflow-hidden !p-0",
-              // Phones: a full-height sheet above the bottom nav and header.
-              "fixed inset-x-0 bottom-0 top-[max(env(safe-area-inset-top),10px)] z-[61] !rounded-b-none !rounded-t-[28px]",
+              // Phones: a bottom sheet over the lower part of the screen, resized by dragging its handle.
+              "fixed inset-x-0 z-[61] !rounded-b-none !rounded-t-[28px] transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
               // Desktop: the floating card above the launcher.
-              "md:static md:mb-3 md:h-[min(640px,calc(100vh-120px))] md:w-[430px] md:!rounded-[28px]"
+              "md:static md:mb-3 md:h-[min(640px,calc(100vh-120px))] md:w-[430px] md:!rounded-[28px] md:transition-none"
             )}
           >
+            {/* Drag handle (phones): tap to toggle full height, drag to resize or close */}
+            <div
+              className="flex shrink-0 touch-none justify-center pt-2 md:hidden"
+              onPointerDown={(event) => dragControls.start(event)}
+            >
+              <button
+                type="button"
+                aria-label={expanded ? "Shrink assistant" : "Expand assistant to full height"}
+                onClick={() => setExpanded((current) => !current)}
+                className="flex h-5 w-16 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)]"
+              >
+                <span aria-hidden className="h-[5px] w-10 rounded-full bg-[var(--text-tertiary)] opacity-50" />
+              </button>
+            </div>
+
             {/* Header */}
-            <header className="flex items-center justify-between gap-3 border-b border-[var(--separator)] px-5 py-4">
+            <header
+              className="flex shrink-0 touch-none items-center justify-between gap-3 border-b border-[var(--separator)] px-4 pb-3 pt-1 md:touch-auto md:px-5 md:py-4"
+              onPointerDown={(event) => {
+                if (isMobile) dragControls.start(event);
+              }}
+            >
               <div className="flex min-w-0 items-center gap-3">
-                <span className="lg-btn-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white">
-                  <Sparkles className="h-5 w-5" />
+                <span className="lg-btn-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white md:h-10 md:w-10">
+                  <Sparkles className="h-[18px] w-[18px] md:h-5 md:w-5" />
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-[16px] font-semibold tracking-[-0.2px]">SpendWise AI</h2>
@@ -324,7 +434,7 @@ export function DashboardChat() {
               role="log"
               aria-live="polite"
               aria-label="Conversation"
-              className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-5"
+              className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 md:py-5"
             >
               {messages.map((message) => {
                 const isUser = message.role === "user";
@@ -390,12 +500,18 @@ export function DashboardChat() {
             </div>
 
             {/* Composer */}
-            <div className="border-t border-[var(--separator)] px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 md:pb-4">
+            <div
+              className={cn(
+                "shrink-0 border-t border-[var(--separator)] px-4 pt-3 md:pb-4",
+                keyboardOpen ? "pb-2" : "pb-[max(12px,env(safe-area-inset-bottom))]"
+              )}
+            >
               {!input && !isPending && (
                 <div
                   className={cn(
                     "mb-3 flex gap-2",
-                    onlyGreeting
+                    // One swipeable row on phones (and once the chat has started) to leave room for replies.
+                    onlyGreeting && !isMobile
                       ? "flex-wrap"
                       : "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   )}
@@ -435,9 +551,8 @@ export function DashboardChat() {
                   <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.5} />
                 </button>
               </form>
-              <p className="mt-2 text-center text-[11px] text-[var(--text-tertiary)]">
-                Answers come from your SpendWise data.
-                <span className="hidden md:inline"> Enter to send, Shift+Enter for a new line.</span>
+              <p className="mt-2 hidden text-center text-[11px] text-[var(--text-tertiary)] md:block">
+                Answers come from your SpendWise data. Enter to send, Shift+Enter for a new line.
               </p>
             </div>
           </motion.section>
