@@ -2,14 +2,7 @@
 
 import React, { useSyncExternalStore } from "react";
 import Link from "next/link";
-import {
-  ArrowDownLeft,
-  CalendarDays,
-  ChevronRight,
-  Receipt,
-  TrendingDown,
-  TrendingUp,
-} from "lucide-react";
+import { ChevronRight, TrendingDown, TrendingUp } from "lucide-react";
 import { formatCurrency } from "@/lib/utils/currency";
 import { DEFAULT_PREFERENCES, getPreferences, subscribePreferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils/cn";
@@ -53,7 +46,6 @@ export function SummaryCards({
     {
       label: "Spent today",
       value: totalSpentToday,
-      icon: Receipt,
       tint: "#ff9500",
       href: "/dashboard/expenses",
       note: totalSpentToday > 0 ? "Logged so far today" : "Nothing logged today",
@@ -61,7 +53,6 @@ export function SummaryCards({
     {
       label: "Spent this month",
       value: totalSpentMonth,
-      icon: CalendarDays,
       tint: "#ff3b30",
       href: "/dashboard/analytics",
       note:
@@ -76,7 +67,6 @@ export function SummaryCards({
     {
       label: "Income this month",
       value: totalIncome,
-      icon: ArrowDownLeft,
       tint: "#34c759",
       href: "/dashboard/income",
       note: totalIncome > 0 ? "Earned so far this month" : "No income added yet",
@@ -124,19 +114,17 @@ export function SummaryCards({
         </div>
       </div>
 
-      {stats.map(({ label, value, icon: Icon, tint, href, note, badge }) => (
+      {stats.map(({ label, value, tint, href, note, badge }) => (
         <Link
           key={label}
           href={href}
           className="group flex flex-col glass-surface rounded-[24px] p-5 transition-all duration-200 hover:-translate-y-0.5 hover:[box-shadow:var(--lg-shadow-hover)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[rgba(0,122,255,0.2)]"
         >
-          <div className="flex items-center justify-between">
-            <span
-              className="flex h-10 w-10 items-center justify-center rounded-xl"
-              style={{ background: `${tint}1a`, color: tint }}
-            >
-              <Icon className="h-5 w-5" strokeWidth={2.2} />
-            </span>
+          <div className="flex items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-secondary)]">
+              <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: tint }} />
+              {label}
+            </p>
             {badge ? (
               <span
                 className={cn(
@@ -153,14 +141,13 @@ export function SummaryCards({
               <ChevronRight className="h-4 w-4 text-[var(--text-tertiary)] transition-transform group-hover:translate-x-0.5" />
             )}
           </div>
-          <div className="mt-5">
-            <p className="text-[13px] font-medium text-[var(--text-secondary)]">{label}</p>
-            <p className="mt-1 text-[24px] font-bold tracking-[-0.6px] tabular-nums text-[var(--text-primary)]">
+          <div className="mt-auto pt-6">
+            <p className="text-[26px] font-bold leading-none tracking-[-0.8px] tabular-nums text-[var(--text-primary)]">
               {formatCurrency(value)}
             </p>
-            <p className="mt-1.5 text-[12px] text-[var(--text-tertiary)]">{note}</p>
+            <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">{note}</p>
           </div>
-        </Link>
+      </Link>
       ))}
     </section>
   );
