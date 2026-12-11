@@ -540,7 +540,7 @@ export function DashboardChat() {
                   maxLength={500}
                   placeholder="Ask about your finances…"
                   aria-label="Ask about your finances"
-                  className="max-h-28 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[16px] leading-snug md:text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
+                  className="max-h-28 min-h-[36px] min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-0 py-2 shadow-none focus:shadow-none text-[16px] leading-snug md:text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
                 />
                 <button
                   type="submit"
