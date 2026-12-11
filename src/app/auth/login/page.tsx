@@ -17,7 +17,7 @@ type ProviderState = "checking" | "enabled" | "disabled" | "unknown";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Must match Supabase → Authentication → Sign In / Providers → Email → "Email OTP length". */
-const CODE_LENGTH = 8;
+const CODE_LENGTH = 6;
 const RESEND_SECONDS = 60;
 
 function friendlyAuthError(message: string) {
@@ -131,7 +131,7 @@ function CodeInput({
         disabled={disabled}
         className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
       />
-      <div className="grid grid-cols-8 gap-1.5" aria-hidden>
+      <div className="grid grid-cols-6 gap-1.5" aria-hidden>
         {Array.from({ length: CODE_LENGTH }, (_, index) => (
           <div
             key={index}
