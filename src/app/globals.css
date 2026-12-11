@@ -2413,12 +2413,18 @@ select:focus {
   .desktop-secondary-action {
     border: 1px solid var(--lg-control-edge);
     background: var(--lg-control);
-    -webkit-backdrop-filter: blur(14px) saturate(170%);
-    backdrop-filter: blur(14px) saturate(170%);
+    /* No backdrop-filter: it sits on the static page background, and a blurred layer here
+       washes out whenever a chart tooltip (also backdrop-filtered) appears. */
     color: var(--text-primary);
     box-shadow:
       0 6px 18px rgba(30, 60, 140, 0.08),
       inset 0 1.5px 0 rgba(255, 255, 255, 0.7);
+  }
+
+  .dark .desktop-secondary-action {
+    box-shadow:
+      0 6px 18px rgba(0, 0, 0, 0.25),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
   }
 
   .desktop-primary-action:hover,
