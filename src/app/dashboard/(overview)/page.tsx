@@ -1,3 +1,4 @@
+import { monthSpending, periodTotal } from "@/lib/utils/dashboard";
 import React from "react";
 import { redirect } from "next/navigation";
 import { format, startOfDay, endOfMonth, subMonths } from "date-fns";
@@ -13,29 +14,6 @@ import { DashboardChatLazy } from "@/components/dashboard/dashboard-chat-lazy";
 import { canUseChatbot } from "@/lib/constants/chatbot";
 
 export const dynamic = "force-dynamic";
-
-async function sumAmounts(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  table: "expenses" | "income",
-  userId: string,
-  range?: { from: string; to: string }
-) {
-  const pageSize = 1000;
-  let start = 0;
-  let total = 0;
-
-  for (;;) {
-    let query = supabase.from(table).select("amount").eq("user_id", userId);
-    if (range) query = query.gte("date", range.from).lte("date", range.to);
-    const { data, error } = await query.range(start, start + pageSize - 1);
-    if (error || !data?.length) break;
-    total += data.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
-    if (data.length < pageSize) break;
-    start += pageSize;
-  }
-
-  return total;
-}
 
 export default async function DashboardPage() {
   const [supabase, user] = await Promise.all([createClient(), getCurrentUser()]);
@@ -55,40 +33,21 @@ export default async function DashboardPage() {
   const monthEndDate = format(monthEnd, "yyyy-MM-dd");
   const prevMonthDate = format(prevMonthStart, "yyyy-MM-dd");
   const [
-    { data: todayExpensesData },
-    { data: monthExpensesData },
-    { data: monthExpenseSummaryData },
-    { data: prevMonthExpenseSummary },
+    month,
+    totalSpentPrevMonth,
     monthIncomeTotal,
     { data: recentExpensesData },
     { data: recentIncomeData },
   ] = await Promise.all([
-    supabase
-      .from("expenses")
-      .select("amount")
-      .eq("user_id", user.id)
-      .eq("date", todayDate)
-      .range(0, 99),
-    supabase
-      .from("expenses")
-      .select("amount, category, date")
-      .eq("user_id", user.id)
-      .gte("date", monthStartDate)
-      .lte("date", monthEndDate)
-      .range(0, 499),
-    supabase
-      .from("monthly_expense_summary")
-      .select("category, total")
-      .eq("user_id", user.id)
-      .eq("month", monthStartDate)
-      .range(0, 19),
-    supabase
-      .from("monthly_expense_summary")
-      .select("total")
-      .eq("user_id", user.id)
-      .eq("month", prevMonthDate)
-      .range(0, 99),
-    sumAmounts(supabase, "income", user.id, { from: monthStartDate, to: monthEndDate }),
+    monthSpending(supabase, user.id, monthStartDate, monthEndDate),
+    periodTotal(
+      supabase,
+      "expenses",
+      user.id,
+      prevMonthDate,
+      format(endOfMonth(prevMonthStart), "yyyy-MM-dd")
+    ),
+    periodTotal(supabase, "income", user.id, monthStartDate, monthEndDate),
     supabase
       .from("expenses")
       .select("id, title, amount, category, date")
@@ -103,25 +62,11 @@ export default async function DashboardPage() {
       .range(0, 9),
   ]);
 
-  const todayExpenses = todayExpensesData ?? [];
-  const monthExpenses = monthExpensesData ?? [];
-  const monthExpenseSummary = monthExpenseSummaryData ?? [];
-  const prevMonthExpenses = prevMonthExpenseSummary ?? [];
   const recentExpenses = recentExpensesData ?? [];
   const recentIncome = recentIncomeData ?? [];
 
-  const totalSpentToday = todayExpenses.reduce((sum, expense) => sum + (expense.amount || 0), 0);
-  const summarySpentMonth = monthExpenseSummary.reduce(
-    (sum, item) => sum + (Number(item.total) || 0),
-    0
-  );
-  const totalSpentMonth =
-    summarySpentMonth ||
-    monthExpenses.reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0);
-  const totalSpentPrevMonth = prevMonthExpenses.reduce(
-    (sum, item) => sum + (Number(item.total) || 0),
-    0
-  );
+  const totalSpentToday = month.spentOn(todayDate);
+  const { total: totalSpentMonth, categoryData } = month;
   const totalIncomeMonth = monthIncomeTotal;
   const netBalance = totalIncomeMonth - totalSpentMonth;
   let monthOverMonthChange = 0;
@@ -134,16 +79,10 @@ export default async function DashboardPage() {
     (_, i) => {
       const day = i + 1;
       const dayString = format(new Date(today.getFullYear(), today.getMonth(), day), "yyyy-MM-dd");
-      const dayExpenses = monthExpenses.filter((expense) => expense.date === dayString);
-      const amount = dayExpenses.reduce((sum, expense) => sum + (expense.amount || 0), 0);
-      return { day, amount };
+      return { day, amount: month.spentOn(dayString) };
     }
   );
 
-  const categoryData = monthExpenseSummary.map((item) => ({
-    name: item.category,
-    value: Number(item.total) || 0,
-  }));
   const allTransactions = [
     ...recentExpenses.map((expense) => ({
       id: expense.id,

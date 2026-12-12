@@ -67,6 +67,7 @@ async function getAggregatedPeriods(
 ) {
   const pageSize = 1000;
   let start = 0;
+  let expected = Infinity;
   const result: AggregatedPeriods = {
     months: new Map(),
     years: new Map(),
@@ -78,11 +79,12 @@ async function getAggregatedPeriods(
   };
 
   for (;;) {
-    const { data, error } = await supabase
+    const { data, error, count } = await supabase
       .from(table)
-      .select("amount, date, category")
+      .select("amount, date, category", { count: start === 0 ? "exact" : undefined })
       .eq("user_id", userId)
       .order("date", { ascending: false })
+      .order("id", { ascending: false })
       .range(start, start + pageSize - 1);
     if (error) throw error;
     if (!data?.length) break;
@@ -106,8 +108,9 @@ async function getAggregatedPeriods(
       result.maxByMonth.set(month, Math.max(result.maxByMonth.get(month) ?? 0, amount));
       result.total += amount;
     }
-    if (data.length < pageSize) break;
-    start += pageSize;
+    if (start === 0 && count !== null) expected = count;
+    start += data.length;
+    if (start >= expected) break;
   }
 
   return result;
