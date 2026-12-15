@@ -39,7 +39,7 @@ export function SettingsSection({
 }) {
   const headingId = `${id}-heading`;
   return (
-    <section id={id} aria-labelledby={headingId} className="scroll-mt-6">
+    <section id={id} aria-labelledby={headingId} className="scroll-mt-[72px] lg:scroll-mt-6">
       <div className="mb-2.5 flex items-center gap-3 px-1">
         <span
           className="flex h-8 w-8 flex-none items-center justify-center rounded-[10px]"
@@ -269,7 +269,9 @@ export function SettingsNav<T extends string>({
   useEffect(() => {
     if (vertical) return;
     const index = sections.findIndex((section) => section.id === active);
-    refs.current[index]?.scrollIntoView({ block: "nearest", inline: "center" });
+    const chip = refs.current[index];
+    const row = chip?.parentElement;
+    if (chip && row) row.scrollTo({ left: chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2, behavior: "smooth" });
   }, [active, sections, vertical]);
 
   const handleKeyDown = (event: React.KeyboardEvent, index: number) => {
@@ -283,13 +285,13 @@ export function SettingsNav<T extends string>({
 
   return (
     <div
-      role="tablist"
+      role={vertical ? "tablist" : "navigation"}
       aria-label="Settings sections"
-      aria-orientation={orientation}
+      aria-orientation={vertical ? orientation : undefined}
       className={cn(
         vertical
           ? "sticky top-2 space-y-0.5"
-          : "flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          : "-mx-4 flex snap-x gap-2 overflow-x-auto scroll-px-4 px-4 [mask-image:linear-gradient(to_right,transparent,black_14px,black_calc(100%-28px),transparent)] [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden"
       )}
     >
       {sections.map(({ id, label, icon: Icon, danger }, index) => {
@@ -302,17 +304,18 @@ export function SettingsNav<T extends string>({
             }}
             id={vertical ? `settings-tab-${id}` : undefined}
             type="button"
-            role="tab"
-            aria-selected={selected}
-            aria-controls="settings-panel"
-            tabIndex={selected ? 0 : -1}
+            role={vertical ? "tab" : undefined}
+            aria-selected={vertical ? selected : undefined}
+            aria-current={!vertical && selected ? "true" : undefined}
+            aria-controls={vertical ? "settings-panel" : undefined}
+            tabIndex={vertical && !selected ? -1 : 0}
             onClick={() => onSelect(id)}
-            onKeyDown={(event) => handleKeyDown(event, index)}
+            onKeyDown={vertical ? (event) => handleKeyDown(event, index) : undefined}
             className={cn(
               "flex items-center font-medium tracking-[-0.2px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-blue)]",
               vertical
                 ? "w-full gap-2.5 rounded-[10px] px-3 py-2 text-left text-[14px]"
-                : "flex-none gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px]",
+                : "min-h-[36px] flex-none snap-start gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px]",
               selected
                 ? vertical
                   ? "bg-[rgba(0,122,255,0.1)] text-[var(--apple-blue)]"
