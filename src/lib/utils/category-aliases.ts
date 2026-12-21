@@ -88,3 +88,27 @@ export function getCategoryDisplayName(category: string): string {
 export function getBudgetCategoryKey(category: string): string {
   return getCanonicalCategory(category);
 }
+
+/** Tables whose `category` column stores a category by name. */
+export type CategoryReferenceTable = "expenses" | "income" | "budgets";
+
+export interface CategoryRename {
+  table: CategoryReferenceTable;
+  from: string;
+  to: string;
+}
+
+/**
+ * Updates needed so rows stored under any of `oldNames` follow a rename to
+ * `newName`. Skips empty names, duplicates and names that don't change.
+ */
+export function getCategoryRenames(
+  oldNames: Array<string | null | undefined>,
+  newName: string,
+  tables: readonly CategoryReferenceTable[]
+): CategoryRename[] {
+  const from = Array.from(
+    new Set(oldNames.filter((name): name is string => Boolean(name) && name !== newName))
+  );
+  return tables.flatMap((table) => from.map((name) => ({ table, from: name, to: newName })));
+}

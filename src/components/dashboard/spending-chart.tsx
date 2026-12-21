@@ -1,11 +1,12 @@
 "use client";
 
 import { glassTooltipStyle } from "@/lib/utils/glass-tooltip";
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/utils/currency";
-import { CURRENCY_SYMBOL } from "@/lib/constants/config";
+import { DEFAULT_PREFERENCES, getPreferences, subscribePreferences } from "@/lib/preferences";
+import { formatAxisAmount } from "@/components/dashboard/currency-format";
 
 interface SpendingChartProps {
   data: Array<{
@@ -15,6 +16,8 @@ interface SpendingChartProps {
 }
 
 export function SpendingChart({ data }: SpendingChartProps) {
+  // Re-render when currency / hide-amount preferences change
+  useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
   const total = data.reduce((sum, item) => sum + item.amount, 0);
   const hasData = total > 0;
   const tooltipStyle = glassTooltipStyle;
@@ -54,7 +57,7 @@ export function SpendingChart({ data }: SpendingChartProps) {
               axisLine={false}
               tickLine={false}
               tick={{ fill: "var(--text-tertiary)", fontSize: 11, fontFamily: "'Inter', ui-sans-serif", fontWeight: 500 }}
-              tickFormatter={(value) => `${CURRENCY_SYMBOL}${value >= 1000 ? `${(value / 1000).toFixed(0)}k` : value}`}
+              tickFormatter={(value: number) => formatAxisAmount(value)}
               dx={-10}
             />
             <Tooltip

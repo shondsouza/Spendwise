@@ -47,14 +47,28 @@ function parseAmount(raw: string | undefined): number {
   return round2(n);
 }
 
+/** True for a real calendar date written as YYYY-MM-DD (rejects e.g. 2025-02-31). */
+export function isCalendarDate(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
 /** Accepts DD-MM-YYYY, DD/MM/YYYY or YYYY-MM-DD → YYYY-MM-DD. */
 function parseDate(raw: string): string {
   const s = raw.trim();
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (m) return s;
-  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
-  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-  throw new Error(`"${raw}" is not a date (use DD-MM-YYYY)`);
+  let iso: string | null = null;
+  if (m) iso = s;
+  else {
+    m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+    if (m) iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  }
+  if (iso === null) throw new Error(`"${raw}" is not a date (use DD-MM-YYYY)`);
+  if (!isCalendarDate(iso)) throw new Error(`"${raw}" is not a real calendar date`);
+  return iso;
 }
 
 /** Minimal CSV line splitter that honours double-quoted fields. */

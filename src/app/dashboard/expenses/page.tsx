@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useRefreshListener } from "@/components/shared/pull-to-refresh";
 import { getExpenses, deleteExpense, getExpensePeriodSummary } from "@/app/actions/expense.actions";
 import { ExpenseTable } from "@/components/expenses/expense-table";
 import { AddExpenseDialog } from "@/components/expenses/add-expense-dialog";
@@ -49,6 +50,9 @@ export default function ExpensesPage() {
     fetchExpenses();
     setSummaryKey((key) => key + 1);
   };
+
+  // Reload this page's data when the user pulls to refresh.
+  useRefreshListener(refreshExpenses);
 
   const loadMoreExpenses = async () => {
     setLoadingMore(true);

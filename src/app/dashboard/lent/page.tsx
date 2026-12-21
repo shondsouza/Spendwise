@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useSyncExternalStore } from "react";
+import { useRefreshListener } from "@/components/shared/pull-to-refresh";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { AmountDisplay } from "@/components/shared/amount-display";
@@ -43,6 +44,9 @@ export default function LentPage() {
       setLoading(false);
     }
   };
+
+  // Reload this page's data when the user pulls to refresh.
+  useRefreshListener(fetchEntries);
 
   const toggleExpand = (id: string) => {
     setExpandedId(expandedId === id ? null : id);

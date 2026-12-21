@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { useRefreshListener } from '@/components/shared/pull-to-refresh';
 import dynamic from 'next/dynamic';
 import { PageHeader } from '@/components/shared/page-header';
 import { getLoans, getAllLoanPayments, getAllStatementEntries } from '@/app/actions/loan.actions';
@@ -104,6 +105,10 @@ export default function LoanPage() {
   };
 
   const handleRefresh = () => fetchData();
+
+  // Reload this page's data when the user pulls to refresh.
+  useRefreshListener(fetchData);
+
   const portfolio = useMemo(() => {
     const activeLoans = loans.filter((loan) => loan.status === 'active');
 

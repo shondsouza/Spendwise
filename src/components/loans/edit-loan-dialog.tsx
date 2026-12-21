@@ -22,6 +22,7 @@ import { updateLoanSchema, type UpdateLoanInput } from '@/lib/validations/loan.s
 import type { UserLoan, LoanType, InterestType } from '@/types/loan.types';
 import { LOAN_TYPE_CONFIG } from '@/types/loan.types';
 import { calculateEMI } from '@/lib/loans/emi-calculator';
+import { toLoanFormData } from '@/lib/loans/loan-update';
 import { computeMoratoriumEndDate, outstandingAtMoratoriumEnd } from '@/lib/loans/education-loan-calculator';
 import { format } from 'date-fns';
 import { formatCurrency } from '@/lib/utils/currency';
@@ -115,12 +116,8 @@ export function EditLoanDialog({ loan, open, onOpenChange, onSuccess }: EditLoan
 
   const onSubmit = async (values: UpdateLoanInput) => {
     setSubmitting(true);
-    const fd = new FormData();
-    Object.entries(values).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== '') {
-        fd.append(k, String(v));
-      }
-    });
+    // Cleared optional fields are sent as '' so the server can set them to NULL
+    const fd = toLoanFormData(values);
 
     const result = await updateLoan(loan.id, fd);
     setSubmitting(false);

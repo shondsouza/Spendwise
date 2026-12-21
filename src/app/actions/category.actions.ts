@@ -4,6 +4,31 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { categorySchema } from "@/lib/validations/expense.schema";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/constants/config";
+import { getCategoryRenames, type CategoryRename } from "@/lib/utils/category-aliases";
+import { fetchAllPages } from "@/lib/paginate";
+
+type ServerClient = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Point rows stored under an old category name at the new one. Stops at the
+ * first failure and returns its message. Not atomic: an earlier table may
+ * already be renamed when a later one fails.
+ */
+async function applyCategoryRenames(
+  supabase: ServerClient,
+  userId: string,
+  renames: CategoryRename[]
+): Promise<string | null> {
+  for (const { table, from, to } of renames) {
+    const { error } = await supabase
+      .from(table)
+      .update({ category: to })
+      .eq("user_id", userId)
+      .eq("category", from);
+    if (error) return `Category saved, but updating ${table} failed: ${error.message}`;
+  }
+  return null;
+}
 
 function getDefaultCategory(defaultKey: string) {
   const [type, value] = defaultKey.split(":");
@@ -100,17 +125,13 @@ export async function updateCategory(id: string, formData: FormData) {
     return { data: null, error: error.message };
   }
 
-  await supabase
-    .from("expenses")
-    .update({ category: parsed.data.name })
-    .eq("user_id", user.id)
-    .eq("category", existingCategory.name);
-
-  await supabase
-    .from("income")
-    .update({ category: parsed.data.name })
-    .eq("user_id", user.id)
-    .eq("category", existingCategory.name);
+  // Budgets for custom categories are keyed by name, so they move too.
+  const renameError = await applyCategoryRenames(
+    supabase,
+    user.id,
+    getCategoryRenames([existingCategory.name], parsed.data.name, ["expenses", "income", "budgets"])
+  );
+  if (renameError) return { data: null, error: renameError };
 
   revalidatePath("/dashboard/categories");
   revalidatePath("/dashboard");
@@ -154,12 +175,13 @@ export async function updateDefaultCategory(defaultKey: string, formData: FormDa
   });
   if (!parsed.success) return { data: null, error: parsed.error.errors[0].message };
 
-  const { data: existing } = await supabase
+  const { data: existing, error: existingError } = await supabase
     .from("categories")
     .select("name")
     .eq("user_id", user.id)
     .eq("default_key", defaultKey)
     .maybeSingle();
+  if (existingError) return { data: null, error: existingError.message };
 
   const oldNames = [defaultCategory.category.value, defaultCategory.category.label, existing?.name].filter(
     (name): name is string => Boolean(name)
@@ -175,9 +197,13 @@ export async function updateDefaultCategory(defaultKey: string, formData: FormDa
   if (error) return { data: null, error: error.message };
 
   const table = defaultCategory.type === "expense" ? "expenses" : "income";
-  for (const oldName of oldNames) {
-    await supabase.from(table).update({ category: parsed.data.name }).eq("user_id", user.id).eq("category", oldName);
-  }
+  // Budgets use the default's value as their key; only one set under an
+  // earlier custom name (e.g. "Meals") needs to follow the rename.
+  const renameError = await applyCategoryRenames(supabase, user.id, [
+    ...getCategoryRenames(oldNames, parsed.data.name, [table]),
+    ...getCategoryRenames([existing?.name], parsed.data.name, ["budgets"]),
+  ]);
+  if (renameError) return { data: null, error: renameError };
 
   revalidatePath("/dashboard/categories");
   revalidatePath("/dashboard");
@@ -247,11 +273,14 @@ export async function getUsedCategoryNames() {
     return { data: [], error: "Unauthorized" };
   }
 
+  // Page through every row: a plain select stops at PostgREST's 1000-row
+  // limit, hiding categories used only in older transactions.
+  const usedIn = (table: "expenses" | "income") =>
+    fetchAllPages<{ category: string }, { message: string }>((from, to) =>
+      supabase.from(table).select("category").eq("user_id", user.id).order("id").range(from, to)
+    );
   const [{ data: expenses, error: expensesError }, { data: income, error: incomeError }] =
-    await Promise.all([
-      supabase.from("expenses").select("category").eq("user_id", user.id),
-      supabase.from("income").select("category").eq("user_id", user.id),
-    ]);
+    await Promise.all([usedIn("expenses"), usedIn("income")]);
 
   if (expensesError || incomeError) {
     return {
@@ -260,13 +289,8 @@ export async function getUsedCategoryNames() {
     };
   }
 
-  return {
-    data: [
-      ...(expenses ?? []).map((expense) => expense.category),
-      ...(income ?? []).map((entry) => entry.category),
-    ],
-    error: null,
-  };
+  const names = new Set([...expenses, ...income].map((row) => row.category));
+  return { data: Array.from(names), error: null };
 }
 
 export async function getCategoryWithTransactions(id: string) {

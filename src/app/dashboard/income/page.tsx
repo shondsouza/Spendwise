@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useRefreshListener } from "@/components/shared/pull-to-refresh";
 import { getIncome, deleteIncome, getIncomePeriodSummary } from "@/app/actions/income.actions";
 import { PageHeader } from "@/components/shared/page-header";
 import { Income } from "@/types";
@@ -59,6 +60,9 @@ export default function IncomePage() {
     fetchIncome();
     setSummaryKey((key) => key + 1);
   };
+
+  // Reload this page's data when the user pulls to refresh.
+  useRefreshListener(refreshIncome);
 
   const loadMoreIncome = async () => {
     setLoadingMore(true);
