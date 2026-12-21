@@ -618,7 +618,7 @@ export async function importLoanStatement(
 
   for (const [i, r] of rows.entries()) {
     const ok =
-      /^\d{4}-\d{2}-\d{2}$/.test(r.txn_date) &&
+      typeof r.txn_date === 'string' && isCalendarDate(r.txn_date) &&
       typeof r.particulars === 'string' && r.particulars.length <= 500 &&
       [r.debit, r.credit, r.balance].every((n) => typeof n === 'number' && Number.isFinite(n)) &&
       r.debit >= 0 && r.credit >= 0 &&
@@ -633,6 +633,19 @@ export async function importLoanStatement(
     .eq('user_id', user.id)
     .single();
   if (!loan) return { data: null, error: 'Loan not found' };
+
+  // Keep a copy of the current statement first, so a failed import can put it back.
+  type PreviousRow = Pick<StatementEntry, 'seq' | 'txn_date' | 'particulars' | 'debit' | 'credit' | 'balance' | 'category'>;
+  const previous = await fetchAllPages<PreviousRow, { message: string }>((from, to) =>
+    supabase
+      .from('loan_statement_entries')
+      .select('seq, txn_date, particulars, debit, credit, balance, category')
+      .eq('loan_id', loanId)
+      .eq('user_id', user.id)
+      .order('seq')
+      .range(from, to),
+  );
+  if (previous.error) return { data: null, error: previous.error.message };
 
   const { error: delError } = await supabase
     .from('loan_statement_entries')
@@ -654,7 +667,32 @@ export async function importLoanStatement(
       category: r.category,
     })),
   );
-  if (insError) return { data: null, error: insError.message };
+  if (insError) {
+    // A single insert is all-or-nothing, so nothing new was written. Put the old rows back.
+    if (previous.data.length > 0) {
+      const { error: restoreError } = await supabase.from('loan_statement_entries').insert(
+        previous.data.map((p) => ({
+          loan_id: loanId,
+          user_id: user.id,
+          seq: p.seq,
+          txn_date: p.txn_date,
+          particulars: p.particulars,
+          debit: p.debit,
+          credit: p.credit,
+          balance: p.balance,
+          category: p.category,
+        })),
+      );
+      if (restoreError) {
+        return {
+          data: null,
+          error: insError.message + '. The previous statement could not be restored: ' + restoreError.message,
+        };
+      }
+      return { data: null, error: insError.message + '. The previous statement was kept.' };
+    }
+    return { data: null, error: insError.message };
+  }
 
   if (options.syncOutstanding) {
     const last = rows[rows.length - 1];
