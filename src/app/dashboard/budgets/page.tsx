@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useRefreshListener } from "@/components/shared/pull-to-refresh";
 import { PageHeader } from "@/components/shared/page-header";
 import {
   getBudgets,
@@ -67,6 +68,9 @@ export default function BudgetsPage() {
       setLoading(false);
     }
   };
+
+  // Reload this page's data when the user pulls to refresh.
+  useRefreshListener(fetchBudgets);
 
   const handleDelete = async (id: string) => {
     if (confirmIfNeeded("Remove this budget for this category?")) {

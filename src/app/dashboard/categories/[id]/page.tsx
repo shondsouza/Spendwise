@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useSyncExternalStore } from "react";
+import { useRefreshListener } from "@/components/shared/pull-to-refresh";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Expense, Income, Category, Budget } from "@/types";
@@ -325,6 +326,9 @@ export default function CategoryDetailPage() {
       fetchData(categoryParam);
     }
   }, [params.id, categoryParam, fetchData]);
+
+  // Reload this page's data when the user pulls to refresh.
+  useRefreshListener(() => fetchData(categoryParam));
 
   const totalExpenses = expenses.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0) || 0;
   const totalIncome = income.reduce((sum, inc) => sum + (Number(inc.amount) || 0), 0) || 0;

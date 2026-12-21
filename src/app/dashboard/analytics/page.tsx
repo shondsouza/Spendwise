@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useRefreshListener } from "@/components/shared/pull-to-refresh";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
@@ -58,6 +59,9 @@ export default function AnalyticsPage() {
       setLoading(false);
     }
   };
+
+  // Reload this page's data when the user pulls to refresh.
+  useRefreshListener(fetchAnalytics);
 
   if (loading) {
     return (
