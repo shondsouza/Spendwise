@@ -170,11 +170,27 @@ export async function savePreferences(partial: Partial<AppPreferences>): Promise
 export function preferencesFromMetadata(
   metadata: Record<string, unknown> | undefined
 ): Partial<AppPreferences> {
-  if (!metadata) return {};
+  // Start from the defaults, not the current (possibly previous account's)
+  // preferences, so settings never carry over between accounts.
+  if (!metadata) return { ...DEFAULT_PREFERENCES };
   return sanitizePreferences({
-    ...current,
+    ...DEFAULT_PREFERENCES,
     ...(metadata as Partial<AppPreferences>),
   });
+}
+
+/** Sign-out: go back to the defaults and forget the cached preferences. */
+export function clearStoredPreferences(): void {
+  current = DEFAULT_PREFERENCES;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // localStorage unavailable
+    }
+  }
+  applyMotionPreference(current.reduceMotion);
+  emit();
 }
 
 export function confirmIfNeeded(message: string): boolean {

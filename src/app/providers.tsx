@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import React, { useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  clearStoredPreferences,
   loadPreferences,
   preferencesFromMetadata,
   updatePreferences,
@@ -29,8 +30,19 @@ export function Providers({ children }: ProvidersProps) {
     // offline copies of the signed-in pages.
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") void clearPrivateCaches();
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        clearStoredPreferences();
+        void clearPrivateCaches();
+        return;
+      }
+      // OTP sign-in navigates client-side (no reload), so apply the account's
+      // saved preferences here; also pick up changes saved on another device.
+      if ((event === "SIGNED_IN" || event === "USER_UPDATED") && session) {
+        // Deferred: calling Supabase inside this callback can deadlock the auth lock.
+        const metadata = session.user.user_metadata;
+        setTimeout(() => updatePreferences(preferencesFromMetadata(metadata)), 0);
+      }
     });
     return () => subscription.unsubscribe();
   }, []);
