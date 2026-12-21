@@ -16,20 +16,13 @@ import { Button } from "@/components/ui/button";
 import { MoreHorizontal, Pencil, Trash2, ExternalLink } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CreateCategoryDialog } from "@/components/categories/create-category-dialog";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/constants/config";
+import { useRefreshListener } from "@/components/shared/pull-to-refresh";
+import {
+  buildDisplayCategories,
+  type DisplayCategory,
+} from "@/components/categories/display-categories";
 import { sortCategoriesByName } from "@/lib/utils/category-options";
 import { confirmIfNeeded } from "@/lib/preferences";
-
-interface DisplayCategory {
-  id: string;
-  routeId: string;
-  name: string;
-  type: "expense" | "income" | "both";
-  emoji: string;
-  color: string;
-  isCustom: boolean;
-  defaultKey?: string;
-}
 
 export default function CategoriesPage() {
   const [customCategories, setCustomCategories] = useState<Category[]>([]);
@@ -48,6 +41,8 @@ export default function CategoriesPage() {
         getUsedCategoryNames(),
       ]);
 
+      const loadError = categoriesResult.error || usedCategoriesResult.error;
+      if (loadError) toast.error(loadError);
       if (categoriesResult.data) setCustomCategories(categoriesResult.data);
       if (usedCategoriesResult.data) setUsedCategoryNames(usedCategoriesResult.data);
     } catch {
@@ -56,6 +51,8 @@ export default function CategoriesPage() {
       setLoading(false);
     }
   };
+
+  useRefreshListener(fetchCategories);
 
   const handleDelete = async (id: string) => {
     if (confirmIfNeeded("Are you sure you want to delete this category?")) {
@@ -80,44 +77,8 @@ export default function CategoriesPage() {
     else { toast.success("Category removed!"); fetchCategories(); }
   };
 
-  const usedNames = new Set(usedCategoryNames);
-  const isUsed = (name: string, alternateName?: string) =>
-    usedNames.has(name) || (alternateName ? usedNames.has(alternateName) : false);
-  const isDefaultVisible = (defaultKey: string) =>
-    !customCategories.some((item) => item.default_key === defaultKey && item.is_deleted);
-
   // Combine only categories that have at least one income or expense.
-  const allCategories: DisplayCategory[] = [
-    ...EXPENSE_CATEGORIES.filter((cat) => isUsed(cat.value, cat.label) && isDefaultVisible(`expense:${cat.value}`)).map((cat) => ({
-      id: `expense-default-${cat.value}`,
-      routeId: `default::expense::${cat.value}`,
-      name: customCategories.find((item) => item.default_key === `expense:${cat.value}`)?.name ?? cat.label,
-      type: customCategories.find((item) => item.default_key === `expense:${cat.value}`)?.type ?? ("expense" as const),
-      emoji: customCategories.find((item) => item.default_key === `expense:${cat.value}`)?.emoji ?? cat.emoji,
-      color: customCategories.find((item) => item.default_key === `expense:${cat.value}`)?.color ?? cat.color,
-      isCustom: false,
-      defaultKey: `expense:${cat.value}`,
-    })),
-    ...INCOME_CATEGORIES.filter((cat) => isUsed(cat.value, cat.label) && isDefaultVisible(`income:${cat.value}`)).map((cat) => ({
-      id: `income-default-${cat.value}`,
-      routeId: `default::income::${cat.value}`,
-      name: customCategories.find((item) => item.default_key === `income:${cat.value}`)?.name ?? cat.label,
-      type: customCategories.find((item) => item.default_key === `income:${cat.value}`)?.type ?? ("income" as const),
-      emoji: customCategories.find((item) => item.default_key === `income:${cat.value}`)?.emoji ?? cat.emoji,
-      color: customCategories.find((item) => item.default_key === `income:${cat.value}`)?.color ?? cat.color,
-      isCustom: false,
-      defaultKey: `income:${cat.value}`,
-    })),
-    ...customCategories.filter((cat) => isUsed(cat.name) && !cat.default_key && !cat.is_deleted).map((cat) => ({
-      id: cat.id,
-      routeId: `custom::${cat.id}`,
-      name: cat.name,
-      type: cat.type,
-      emoji: cat.emoji,
-      color: cat.color,
-      isCustom: true,
-    })),
-  ];
+  const allCategories = buildDisplayCategories(customCategories, usedCategoryNames);
 
   // Group categories by type, each list A→Z with "Other" last
   const sortByName = (list: DisplayCategory[]) =>
