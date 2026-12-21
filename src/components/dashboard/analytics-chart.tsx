@@ -1,7 +1,7 @@
 "use client";
 
 import { glassTooltipStyle } from "@/lib/utils/glass-tooltip";
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import {
   BarChart,
   Bar,
@@ -13,6 +13,9 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatCurrency } from "@/lib/utils/currency";
+import { DEFAULT_PREFERENCES, getPreferences, subscribePreferences } from "@/lib/preferences";
+import { formatAxisAmount } from "@/components/dashboard/currency-format";
 
 interface MonthlyTrendItem {
   month: string;
@@ -27,6 +30,8 @@ interface AnalyticsLineChartProps {
 const tooltipStyle = glassTooltipStyle;
 
 export function AnalyticsBarChart({ monthlyTrend }: AnalyticsLineChartProps) {
+  // Re-render when currency / hide-amount preferences change
+  useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
   return (
     <Card>
       <CardHeader>
@@ -37,8 +42,17 @@ export function AnalyticsBarChart({ monthlyTrend }: AnalyticsLineChartProps) {
           <BarChart data={monthlyTrend}>
             <CartesianGrid vertical={false} stroke="var(--separator)" />
             <XAxis dataKey="month" axisLine={false} tickLine={false} stroke="var(--text-tertiary)" />
-            <YAxis axisLine={false} tickLine={false} stroke="var(--text-tertiary)" />
-            <Tooltip shared={false} contentStyle={tooltipStyle} />
+            <YAxis
+              axisLine={false}
+              tickLine={false}
+              stroke="var(--text-tertiary)"
+              tickFormatter={(value: number) => formatAxisAmount(value)}
+            />
+            <Tooltip
+              shared={false}
+              contentStyle={tooltipStyle}
+              formatter={(value: number) => formatCurrency(value)}
+            />
             <Legend wrapperStyle={{ color: "var(--text-secondary)", fontSize: 13 }} />
             <Bar
               dataKey="income"
