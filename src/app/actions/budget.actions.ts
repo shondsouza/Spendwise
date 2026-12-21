@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { budgetSchema } from "@/lib/validations/expense.schema";
 import {
@@ -9,6 +10,11 @@ import {
   getCanonicalCategory,
   getCategoryAliases,
 } from "@/lib/utils/category-aliases";
+import {
+  getLocalMonthBounds,
+  resolveTimeZone,
+  TIME_ZONE_COOKIE,
+} from "@/lib/utils/local-date";
 
 type BudgetRow = {
   id: string;
@@ -37,12 +43,12 @@ type BudgetWithSpending = {
 const BUDGET_COLUMNS =
   "id, user_id, category, amount, month, year, repeats_monthly, created_at";
 
-function currentPeriod() {
-  const now = new Date();
-  return {
-    month: now.getMonth() + 1,
-    year: now.getFullYear(),
-  };
+/** Current month/year on the user's calendar, not the server's (UTC on Vercel). */
+async function currentPeriod() {
+  const cookieStore = await cookies();
+  const timeZone = resolveTimeZone(cookieStore.get(TIME_ZONE_COOKIE)?.value);
+  const [year, month] = getLocalMonthBounds(new Date(), timeZone).today.split("-").map(Number);
+  return { month, year };
 }
 
 function monthDateRange(year: number, month: number) {
@@ -69,7 +75,7 @@ export async function addBudget(formData: FormData) {
     return { data: null, error: "Unauthorized" };
   }
 
-  const { month: currentMonth, year: currentYear } = currentPeriod();
+  const { month: currentMonth, year: currentYear } = await currentPeriod();
 
   const parsed = budgetSchema.safeParse({
     category: formData.get("category"),
@@ -124,7 +130,7 @@ export async function updateBudget(id: string, formData: FormData) {
     return { data: null, error: "Unauthorized" };
   }
 
-  const { month: currentMonth, year: currentYear } = currentPeriod();
+  const { month: currentMonth, year: currentYear } = await currentPeriod();
 
   const parsed = budgetSchema.safeParse({
     category: formData.get("category"),
@@ -261,7 +267,7 @@ export async function getBudgets() {
     return { data: null, error: "Unauthorized" };
   }
 
-  const { month: currentMonth, year: currentYear } = currentPeriod();
+  const { month: currentMonth, year: currentYear } = await currentPeriod();
   const { start: rangeStart, end: rangeEnd } = monthDateRange(currentYear, currentMonth);
 
   const [{ data, error }, { data: categoryOverrides }] = await Promise.all([

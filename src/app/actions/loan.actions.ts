@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { createLoanSchema, updateLoanSchema, addPaymentSchema } from '@/lib/validations/loan.schema';
 import type { UserLoan, LoanPayment, LoanSnapshot, StatementEntry, StatementEntryInput, StatementCategory } from '@/types/loan.types';
@@ -9,6 +10,15 @@ import { calculateEMI } from '@/lib/loans/emi-calculator';
 import { buildLoanPaymentExpense, computeLoanPayment, loanPaymentExpenseNote } from '@/lib/loans/loan-payment';
 import { nullifyClearedFields, resolveEducationOutstanding } from '@/lib/loans/loan-update';
 import { format } from 'date-fns';
+import { isCalendarDate } from '@/lib/loans/statement';
+import { fetchAllPages } from '@/lib/paginate';
+import { getLocalToday, resolveTimeZone, TIME_ZONE_COOKIE } from '@/lib/utils/local-date';
+
+/** Today's date on the user's calendar, not the server's (UTC on Vercel). */
+async function userToday() {
+  const cookieStore = await cookies();
+  return getLocalToday(new Date(), resolveTimeZone(cookieStore.get(TIME_ZONE_COOKIE)?.value));
+}
 
 // ────────────────────────────────────────────────────────────
 // READ
@@ -109,7 +119,7 @@ export async function createLoan(formData: FormData) {
     if (d.current_outstanding !== undefined && d.current_outstanding > 0) {
       // User supplied a bank-statement value — trust it
       currentOutstanding = d.current_outstanding;
-      outstandingAsOfDate = d.outstanding_as_of_date || new Date().toISOString().split('T')[0];
+      outstandingAsOfDate = d.outstanding_as_of_date || (await userToday());
       accruedInterest = Math.max(0, currentOutstanding - d.original_principal);
     } else {
       // No user-supplied value — store original principal.
@@ -269,7 +279,7 @@ export async function updateLoan(id: string, formData: FormData) {
     delete updates.current_outstanding;
     Object.assign(
       updates,
-      resolveEducationOutstanding(existing as UserLoan, d, format(new Date(), 'yyyy-MM-dd')),
+      resolveEducationOutstanding(existing as UserLoan, d, await userToday()),
     );
 
     // Recalculate EMI from the projected base when no EMI amount is given
