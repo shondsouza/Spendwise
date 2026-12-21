@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { addLoanPayment } from '@/app/actions/loan.actions';
 import { formatCurrency } from '@/lib/utils/currency';
-import { splitPayment } from '@/lib/loans/emi-calculator';
+import { computeLoanPayment } from '@/lib/loans/loan-payment';
 import { cn } from '@/lib/utils/cn';
 import type { UserLoan, PaymentType } from '@/types/loan.types';
 import { PAYMENT_TYPE_LABELS } from '@/types/loan.types';
@@ -88,15 +88,12 @@ export function AddPaymentDialog({ loan, open, onOpenChange, onSuccess }: AddPay
     } catch { return false; }
   })();
 
-  const currentOutstanding = Number(loan.current_outstanding ?? 0);
-  const rate = isInMoratorium
-    ? Number(loan.moratorium_si_rate ?? loan.interest_rate ?? 0)
-    : Number(loan.ci_rate ?? loan.interest_rate ?? 0);
-
-  // Live P/I split preview
+  // Live P/I split preview — same logic the server uses to record the payment
   const amountNum = Number(amount) || 0;
-  const split = amountNum > 0
-    ? splitPayment(amountNum, currentOutstanding, rate, isInMoratorium)
+  const preview = paymentDate ? computeLoanPayment(loan, amountNum, paymentDate) : null;
+  const currentOutstanding = preview ? preview.balanceBefore : Number(loan.current_outstanding ?? 0);
+  const split = amountNum > 0 && preview
+    ? { principal: preview.principal, interest: preview.interest }
     : { principal: 0, interest: 0 };
 
   // Auto-set payment type for moratorium phase
@@ -194,7 +191,7 @@ export function AddPaymentDialog({ loan, open, onOpenChange, onSuccess }: AddPay
               <div>
                 <p className="text-[12px] font-semibold text-[var(--apple-orange)]">Moratorium Phase</p>
                 <p className="mt-0.5 text-[11px] text-[var(--apple-orange)]/80">
-                  This date falls during the moratorium period. Payment goes entirely to interest — it does not reduce the principal.
+                  This date falls during the moratorium period. Payment clears the interest accrued so far first; anything above that reduces the principal.
                 </p>
               </div>
             </div>
@@ -279,9 +276,9 @@ export function AddPaymentDialog({ loan, open, onOpenChange, onSuccess }: AddPay
                   </p>
                 </div>
               </div>
-              {split.principal > 0 && (
+              {preview && (
                 <p className="text-[11px] text-[var(--text-tertiary)]">
-                  Balance after payment: <span className="font-semibold text-[var(--text-primary)] tabular-nums">{formatCurrency(Math.max(0, currentOutstanding - split.principal))}</span>
+                  Balance after payment: <span className="font-semibold text-[var(--text-primary)] tabular-nums">{formatCurrency(preview.balanceAfter)}</span>
                 </p>
               )}
             </div>

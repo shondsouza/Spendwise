@@ -1,6 +1,6 @@
 // Run: npm test
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { parseISO } from 'date-fns';
 import {
   calculateMoratoriumOutstanding,
@@ -117,5 +117,80 @@ test('current outstanding during moratorium follows the statement snapshot', () 
   near(phase.currentOutstanding, 541625 + 480000 * 0.1 * (28 / YEAR));
   near(phase.accruedInterest, phase.currentOutstanding - 480000);
   near(phase.outstandingAtEmiStart, 586963.81);
+});
+
+// ── Repayment / post-moratorium phases ─────────────────────────────
+// Issue #11 example: 4,80,000 @ 10% SI from 2022-01-01, moratorium ends 2025-12-30.
+const issueLoan = (overrides: Partial<UserLoan> = {}) =>
+  makeLoan({
+    original_principal: 480000,
+    current_outstanding: 480000,
+    outstanding_as_of_date: null,
+    loan_start_date: '2022-01-01',
+    moratorium_course_start: '2022-01-01',
+    moratorium_course_end: '2025-06-30',
+    grace_period_months: 6,
+    moratorium_end_date: '2025-12-30',
+    emi_start_date: '2026-01-15',
+    loan_tenure_months: 120,
+    disbursements: null,
+    ...overrides,
+  });
+
+describe('getEducationLoanPhase in repayment', () => {
+  it('#11 includes capitalised moratorium interest in the repayment outstanding', () => {
+    const loan = issueLoan();
+    const base = outstandingAtMoratoriumEnd(loan);
+    expect(base).toBeGreaterThan(640000);
+    const phase = getEducationLoanPhase(loan, parseISO('2026-03-01'));
+    expect(phase.phase).toBe('repayment');
+    expect(phase.currentOutstanding).toBeCloseTo(base, 2);
+  });
+
+  it('#11 subtracts principal repaid from the moratorium-end balance', () => {
+    const loan = issueLoan({ total_principal_paid: 10000, current_outstanding: 470000 });
+    const phase = getEducationLoanPhase(loan, parseISO('2026-03-01'));
+    expect(phase.currentOutstanding).toBeCloseTo(outstandingAtMoratoriumEnd(loan) - 10000, 2);
+  });
+
+  it('#11 keeps a post-moratorium bank statement balance as-is', () => {
+    const loan = issueLoan({ current_outstanding: 650000, outstanding_as_of_date: '2026-02-01' });
+    const phase = getEducationLoanPhase(loan, parseISO('2026-03-01'));
+    expect(phase.currentOutstanding).toBe(650000);
+  });
+
+  it('#12 does not report a loan as completed when the EMI start date is missing', () => {
+    const loan = issueLoan({
+      moratorium_course_end: '2024-05-31',
+      moratorium_end_date: '2024-11-30',
+      emi_start_date: null,
+    });
+    const phase = getEducationLoanPhase(loan, parseISO('2026-12-01'));
+    expect(phase.phase).not.toBe('completed');
+    expect(phase.currentOutstanding).toBeCloseTo(outstandingAtMoratoriumEnd(loan), 2);
+    expect(phase.currentOutstanding).toBeGreaterThan(480000);
+    expect(phase.phaseLabel).toMatch(/EMI start date not set/);
+  });
+
+  it('#12 reports completed only once the balance is paid off', () => {
+    const loan = issueLoan({
+      emi_start_date: null,
+      current_outstanding: 0,
+      outstanding_as_of_date: '2026-06-01',
+      status: 'closed',
+    });
+    const phase = getEducationLoanPhase(loan, parseISO('2026-12-01'));
+    expect(phase.phase).toBe('completed');
+    expect(phase.currentOutstanding).toBe(0);
+  });
+});
+
+describe('getEducationLoanPhase during moratorium', () => {
+  it('#13 lowers the derived balance by interest and principal already paid', () => {
+    const loan = issueLoan({ total_interest_paid: 12000 });
+    const asOf = parseISO('2024-01-01');
+    const accrued = calculateMoratoriumOutstanding(480000, '2022-01-01', asOf, 10);
+    expect(getEducationLoanPhase(loan, asOf).currentOutstanding).toBeCloseTo(accrued - 12000, 2);
+  });
 });
 

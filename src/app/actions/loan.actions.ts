@@ -5,8 +5,10 @@ import { createClient } from '@/lib/supabase/server';
 import { createLoanSchema, updateLoanSchema, addPaymentSchema } from '@/lib/validations/loan.schema';
 import type { UserLoan, LoanPayment, LoanSnapshot, StatementEntry, StatementEntryInput, StatementCategory } from '@/types/loan.types';
 import { computeMoratoriumEndDate, calculateMoratoriumOutstanding, outstandingAtMoratoriumEnd } from '@/lib/loans/education-loan-calculator';
-import { calculateEMI, splitPayment } from '@/lib/loans/emi-calculator';
-import { format, parseISO } from 'date-fns';
+import { calculateEMI } from '@/lib/loans/emi-calculator';
+import { buildLoanPaymentExpense, computeLoanPayment, loanPaymentExpenseNote } from '@/lib/loans/loan-payment';
+import { nullifyClearedFields, resolveEducationOutstanding } from '@/lib/loans/loan-update';
+import { format } from 'date-fns';
 
 // ────────────────────────────────────────────────────────────
 // READ
@@ -247,32 +249,28 @@ export async function updateLoan(id: string, formData: FormData) {
   }
 
   // Recompute outstanding and EMI if principal/rate/tenure changed
-  let updates: Record<string, unknown> = { ...d, moratorium_end_date: moratoriumEndDate };
+  // Cleared optional fields arrive as '' and are stored as NULL
+  const updates: Record<string, unknown> = nullifyClearedFields({ ...d });
+  if (moratoriumEndDate) updates.moratorium_end_date = moratoriumEndDate;
   delete updates['id'];
 
-  // Education loans: same outstanding rules as createLoan.
-  //   A. A typed outstanding is a bank-statement figure → keep it, with its as-of date.
-  //   B. Blank → store principal with no as-of date so the engine derives it per tranche.
+  // Education loans: a typed outstanding is a bank-statement figure; a blank one
+  // keeps the stored (payment-adjusted) balance instead of resetting it.
   if (d.interest_type === 'hybrid' || d.loan_type === 'education') {
-    const { data: existing } = await supabase
+    const { data: existing, error: fetchErr } = await supabase
       .from('user_loans')
       .select('*')
       .eq('id', id)
       .eq('user_id', user.id)
       .single();
+    if (fetchErr && fetchErr.code !== 'PGRST116') return { data: null, error: fetchErr.message };
     if (!existing) return { data: null, error: 'Loan not found' };
 
-    const principal = Number(d.original_principal ?? existing.original_principal);
-    if (d.current_outstanding !== undefined && d.current_outstanding > 0) {
-      updates.current_outstanding = d.current_outstanding;
-      updates.outstanding_as_of_date =
-        d.outstanding_as_of_date || new Date().toISOString().split('T')[0];
-      updates.accrued_interest = Math.max(0, d.current_outstanding - principal);
-    } else {
-      updates.current_outstanding = principal;
-      updates.outstanding_as_of_date = null;
-      updates.accrued_interest = 0;
-    }
+    delete updates.current_outstanding;
+    Object.assign(
+      updates,
+      resolveEducationOutstanding(existing as UserLoan, d, format(new Date(), 'yyyy-MM-dd')),
+    );
 
     // Recalculate EMI from the projected base when no EMI amount is given
     if (d.loan_tenure_months && d.loan_tenure_months > 0 && !d.emi_amount) {
@@ -309,6 +307,23 @@ export async function deleteLoan(id: string) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user || user.is_anonymous) return { success: false, error: 'Unauthorized' };
+
+  // Remove the expenses synced from this loan's payments (the payments go with the loan)
+  const { data: payments, error: payListErr } = await supabase
+    .from('loan_payments')
+    .select('id')
+    .eq('loan_id', id)
+    .eq('user_id', user.id);
+  if (payListErr) return { success: false, error: payListErr.message };
+
+  if (payments && payments.length > 0) {
+    const { error: expErr } = await supabase
+      .from('expenses')
+      .delete()
+      .eq('user_id', user.id)
+      .in('notes', payments.map((p) => loanPaymentExpenseNote(p.id)));
+    if (expErr) return { success: false, error: expErr.message };
+  }
 
   const { error } = await supabase
     .from('user_loans')
@@ -367,38 +382,12 @@ export async function addLoanPayment(formData: FormData) {
 
   if (!loan) return { data: null, error: 'Loan not found' };
 
-  const currentOutstanding = Number(loan.current_outstanding ?? 0);
-  const isHybridOrEdu = loan.interest_type === 'hybrid' || loan.loan_type === 'education';
-
-  // Determine if loan is in moratorium phase
-  let isInMoratorium = false;
-  if (isHybridOrEdu && loan.moratorium_end_date) {
-    const paymentDate = parseISO(d.payment_date);
-    const morEnd = parseISO(loan.moratorium_end_date);
-    isInMoratorium = paymentDate < morEnd;
-  }
-
-  // Rate to use for payment splitting
-  const rate = isInMoratorium
-    ? Number(loan.moratorium_si_rate ?? loan.interest_rate ?? 0)
-    : Number(loan.ci_rate ?? loan.interest_rate ?? 0);
-
-  // Split payment into principal + interest components
-  const { principal, interest } = splitPayment(
+  // Split into principal + interest and work out the loan's new balance
+  const { principal, interest, balanceAfter, loanUpdate } = computeLoanPayment(
+    loan as UserLoan,
     d.amount,
-    currentOutstanding,
-    rate,
-    isInMoratorium,
+    d.payment_date,
   );
-
-  // During moratorium, paying interest does NOT reduce principal
-  // During repayment, each payment reduces the outstanding balance
-  const newOutstanding = isInMoratorium
-    ? currentOutstanding  // moratorium: no principal reduction
-    : Math.max(0, currentOutstanding - principal);
-
-  const newTotalInterestPaid = Number(loan.total_interest_paid ?? 0) + interest;
-  const newTotalPrincipalPaid = Number(loan.total_principal_paid ?? 0) + principal;
 
   // Insert payment record
   const { data: payment, error: payErr } = await supabase
@@ -411,7 +400,7 @@ export async function addLoanPayment(formData: FormData) {
       payment_type: d.payment_type,
       principal_component: principal,
       interest_component: interest,
-      balance_after: newOutstanding,
+      balance_after: balanceAfter,
       note: d.note || null,
     })
     .select()
@@ -419,30 +408,49 @@ export async function addLoanPayment(formData: FormData) {
 
   if (payErr) return { data: null, error: payErr.message };
 
+  // Puts the loan back as it was and removes the payment (when a later step fails)
+  const rollback = async () => {
+    await supabase
+      .from('user_loans')
+      .update({
+        current_outstanding: loan.current_outstanding,
+        outstanding_as_of_date: loan.outstanding_as_of_date,
+        total_interest_paid: loan.total_interest_paid,
+        total_principal_paid: loan.total_principal_paid,
+        status: loan.status,
+      })
+      .eq('id', d.loan_id)
+      .eq('user_id', user.id);
+    await supabase.from('loan_payments').delete().eq('id', payment.id).eq('user_id', user.id);
+  };
+
   // Update loan totals
   const { error: updateErr } = await supabase
     .from('user_loans')
-    .update({
-      current_outstanding: newOutstanding,
-      total_interest_paid: newTotalInterestPaid,
-      total_principal_paid: newTotalPrincipalPaid,
-      status: newOutstanding <= 0 ? 'closed' : 'active',
-    })
+    .update(loanUpdate)
     .eq('id', d.loan_id)
     .eq('user_id', user.id);
 
-  if (updateErr) return { data: null, error: updateErr.message };
+  if (updateErr) {
+    await rollback();
+    return { data: null, error: updateErr.message };
+  }
 
   // Sync to Expenses for budget tracking
-  await supabase.from('expenses').insert({
-    user_id: user.id,
-    title: `Loan Payment: ${loan.loan_name}`,
-    amount: d.amount,
-    category: 'Debt Repayment',
-    date: d.payment_date,
-    payment_method: 'bank_transfer',
-    notes: `loan_payment_id:${payment.id}`,
-  });
+  const { error: expenseErr } = await supabase.from('expenses').insert(
+    buildLoanPaymentExpense({
+      userId: user.id,
+      loanName: loan.loan_name,
+      amount: d.amount,
+      date: d.payment_date,
+      paymentId: payment.id,
+    }),
+  );
+
+  if (expenseErr) {
+    await rollback();
+    return { data: null, error: `Could not add the payment to Expenses: ${expenseErr.message}` };
+  }
 
   revalidatePath('/dashboard/loan');
   revalidatePath('/dashboard');
