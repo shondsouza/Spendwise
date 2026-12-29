@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getActionContext, type createClient } from "@/lib/supabase/server";
 import { categorySchema } from "@/lib/validations/expense.schema";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/constants/config";
 import { getCategoryRenames, type CategoryRename } from "@/lib/utils/category-aliases";
@@ -38,12 +38,8 @@ function getDefaultCategory(defaultKey: string) {
 }
 
 export async function createCategory(formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -77,12 +73,8 @@ export async function createCategory(formData: FormData) {
 }
 
 export async function updateCategory(id: string, formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -139,12 +131,8 @@ export async function updateCategory(id: string, formData: FormData) {
 }
 
 export async function deleteCategory(id: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -160,9 +148,8 @@ export async function deleteCategory(id: string) {
 }
 
 export async function updateDefaultCategory(defaultKey: string, formData: FormData) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: "Unauthorized" };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: "Unauthorized" };
 
   const defaultCategory = getDefaultCategory(defaultKey);
   if (!defaultCategory) return { data: null, error: "Default category not found" };
@@ -211,9 +198,8 @@ export async function updateDefaultCategory(defaultKey: string, formData: FormDa
 }
 
 export async function deleteDefaultCategory(defaultKey: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: "Unauthorized" };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: "Unauthorized" };
 
   const defaultCategory = getDefaultCategory(defaultKey);
   if (!defaultCategory) return { data: null, error: "Default category not found" };
@@ -241,12 +227,8 @@ export async function deleteDefaultCategory(defaultKey: string) {
 }
 
 export async function getCategories() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: [], error: "Unauthorized" };
   }
 
@@ -264,12 +246,8 @@ export async function getCategories() {
 }
 
 export async function getUsedCategoryNames() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: [], error: "Unauthorized" };
   }
 
@@ -294,12 +272,8 @@ export async function getUsedCategoryNames() {
 }
 
 export async function getCategoryWithTransactions(id: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 

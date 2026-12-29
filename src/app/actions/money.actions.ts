@@ -1,7 +1,8 @@
 "use server";
 
+import { getPageRange } from "@/lib/utils/ledger";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getActionContext } from "@/lib/supabase/server";
 import {
   addMoneyGivenSchema,
   addGivenRepaymentSchema,
@@ -17,24 +18,27 @@ import {
 } from "@/lib/money/balance";
 import type { GivenRow, TakenRow } from "@/lib/money/balance";
 
+function refreshMoneyPages(page: "lent" | "borrowed") {
+  revalidatePath("/dashboard/" + page);
+  revalidatePath("/dashboard");
+}
+
 // ─── MONEY GIVEN (Lent) ─────────────────────────────────────────────
 
 export async function getMoneyGiven(limit = 50, offset = 0) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized", count: 0 };
   }
 
+  const { from, to } = getPageRange(offset, limit);
   const { data, error, count } = await supabase
     .from("money_given")
     .select("*, given_repayments(*)", { count: "exact" })
     .eq("user_id", user.id)
     .order("given_date", { ascending: false })
-    .range(offset, offset + limit - 1);
+    .order("id", { ascending: false })
+    .range(from, to);
 
   if (error) {
     return { data: null, error: error.message, count: 0 };
@@ -44,12 +48,8 @@ export async function getMoneyGiven(limit = 50, offset = 0) {
 }
 
 export async function addMoneyGiven(formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -68,18 +68,13 @@ export async function addMoneyGiven(formData: FormData) {
     return { data: null, error: error.message };
   }
 
-  revalidatePath("/dashboard/lent");
-  revalidatePath("/dashboard");
+  refreshMoneyPages("lent");
   return { data, error: null };
 }
 
 export async function deleteMoneyGiven(id: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { success: false, error: "Unauthorized" };
   }
 
@@ -93,20 +88,15 @@ export async function deleteMoneyGiven(id: string) {
     return { success: false, error: error.message };
   }
 
-  revalidatePath("/dashboard/lent");
-  revalidatePath("/dashboard");
+  refreshMoneyPages("lent");
   return { success: true, error: null };
 }
 
 // ─── GIVEN REPAYMENTS ───────────────────────────────────────────────
 
 export async function getGivenRepayments(givenId: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -125,12 +115,8 @@ export async function getGivenRepayments(givenId: string) {
 }
 
 export async function addGivenRepayment(formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -167,29 +153,26 @@ export async function addGivenRepayment(formData: FormData) {
     return { data: null, error: error.message };
   }
 
-  revalidatePath("/dashboard/lent");
-  revalidatePath("/dashboard");
+  refreshMoneyPages("lent");
   return { data, error: null };
 }
 
 // ─── MONEY TAKEN (Loan) ─────────────────────────────────────────────
 
 export async function getMoneyTaken(limit = 50, offset = 0) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized", count: 0 };
   }
 
+  const { from, to } = getPageRange(offset, limit);
   const { data, error, count } = await supabase
     .from("money_taken")
     .select("*, taken_repayments(*)", { count: "exact" })
     .eq("user_id", user.id)
     .order("taken_date", { ascending: false })
-    .range(offset, offset + limit - 1);
+    .order("id", { ascending: false })
+    .range(from, to);
 
   if (error) {
     return { data: null, error: error.message, count: 0 };
@@ -199,12 +182,8 @@ export async function getMoneyTaken(limit = 50, offset = 0) {
 }
 
 export async function addMoneyTaken(formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -224,18 +203,13 @@ export async function addMoneyTaken(formData: FormData) {
     return { data: null, error: error.message };
   }
 
-  revalidatePath("/dashboard/loan");
-  revalidatePath("/dashboard");
+  refreshMoneyPages("borrowed");
   return { data, error: null };
 }
 
 export async function updateMoneyTaken(id: string, formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -256,18 +230,13 @@ export async function updateMoneyTaken(id: string, formData: FormData) {
     return { data: null, error: error.message };
   }
 
-  revalidatePath("/dashboard/loan");
-  revalidatePath("/dashboard");
+  refreshMoneyPages("borrowed");
   return { data, error: null };
 }
 
 export async function deleteMoneyTaken(id: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { success: false, error: "Unauthorized" };
   }
 
@@ -281,20 +250,15 @@ export async function deleteMoneyTaken(id: string) {
     return { success: false, error: error.message };
   }
 
-  revalidatePath("/dashboard/loan");
-  revalidatePath("/dashboard");
+  refreshMoneyPages("borrowed");
   return { success: true, error: null };
 }
 
 // ─── TAKEN REPAYMENTS ───────────────────────────────────────────────
 
 export async function getTakenRepayments(takenId: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -313,12 +277,8 @@ export async function getTakenRepayments(takenId: string) {
 }
 
 export async function addTakenRepayment(formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -356,7 +316,6 @@ export async function addTakenRepayment(formData: FormData) {
     return { data: null, error: error.message };
   }
 
-  revalidatePath("/dashboard/loan");
-  revalidatePath("/dashboard");
+  refreshMoneyPages("borrowed");
   return { data, error: null };
 }

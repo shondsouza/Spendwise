@@ -1,3 +1,4 @@
+import { currencySymbol } from "@/lib/money/currency-symbol";
 import { getCurrencyOption, getPreferences, type AppPreferences } from "@/lib/preferences";
 
 export function formatCurrency(amount: number, overrides?: Partial<AppPreferences>): string {
@@ -5,15 +6,7 @@ export function formatCurrency(amount: number, overrides?: Partial<AppPreference
   const currency = getCurrencyOption(prefs.currency);
 
   if (prefs.hideAmounts) {
-    const symbol =
-      new Intl.NumberFormat(currency.locale, {
-        style: "currency",
-        currency: currency.code,
-        currencyDisplay: "narrowSymbol",
-      })
-        .formatToParts(0)
-        .find((part) => part.type === "currency")?.value ?? "";
-    return `${symbol}••••`;
+    return `${currencySymbol(currency.code)}••••`;
   }
 
   const digits = prefs.showDecimals && currency.code !== "JPY" ? 2 : 0;

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
-import { createClient } from "@/lib/supabase/server";
+import { getActionContext } from "@/lib/supabase/server";
 import { budgetSchema } from "@/lib/validations/expense.schema";
 import {
   buildCategoryAliasMap,
@@ -66,12 +66,8 @@ function isRepeating(budget: Pick<BudgetRow, "repeats_monthly">) {
 }
 
 export async function addBudget(formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -121,12 +117,8 @@ export async function addBudget(formData: FormData) {
 }
 
 export async function updateBudget(id: string, formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -170,12 +162,8 @@ export async function updateBudget(id: string, formData: FormData) {
 }
 
 export async function setBudgetRepeatsMonthly(id: string, repeatsMonthly: boolean) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -197,12 +185,8 @@ export async function setBudgetRepeatsMonthly(id: string, repeatsMonthly: boolea
 }
 
 export async function deleteBudget(id: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { success: false, error: "Unauthorized" };
   }
 
@@ -258,12 +242,8 @@ export async function deleteBudget(id: string) {
 }
 
 export async function getBudgets() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.is_anonymous) {
+  const { supabase, user } = await getActionContext();
+  if (!user) {
     return { data: null, error: "Unauthorized" };
   }
 
