@@ -9,7 +9,12 @@ import {
 let fake = createFakeSupabase({});
 
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => fake.client }));
+vi.mock("@/lib/supabase/server", () => ({
+  getActionContext: async () => ({
+    supabase: fake.client,
+    user: (await fake.client.auth.getUser()).data.user,
+  }),
+}));
 
 const { updateCategory, updateDefaultCategory, getUsedCategoryNames } = await import("./category.actions");
 
