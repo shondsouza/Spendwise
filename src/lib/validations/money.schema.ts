@@ -1,20 +1,12 @@
 import { z } from "zod";
 
-// Amount columns are NUMERIC(10,2): at most 99,999,999.99 with 2 decimal places.
-export const MAX_MONEY_AMOUNT = 99_999_999.99;
+import { amountSchema, dateString } from "./fields";
+export { MAX_AMOUNT as MAX_MONEY_AMOUNT } from "./fields";
 
-const amountSchema = z.coerce
-  .number()
-  .positive("Amount must be positive")
-  .max(MAX_MONEY_AMOUNT, "Amount must be at most 99,999,999.99")
-  .multipleOf(0.01, "Amount can have at most 2 decimal places");
-
-// Optional DATE columns: a blank value is stored as NULL, never as "".
-const optionalDateSchema = z
-  .string()
+const optionalDateSchema = dateString
+  .or(z.literal(""))
   .optional()
-  .transform((value) => (value ? value : null))
-  .refine((value) => value === null || !isNaN(Date.parse(value)), "Invalid date");
+  .transform((value) => value || null);
 
 // Integer columns (years, compounding periods per year).
 const wholeNumber = (label: string, max: number) =>
@@ -26,9 +18,9 @@ const wholeNumber = (label: string, max: number) =>
     .optional();
 
 export const addMoneyGivenSchema = z.object({
-  person_name: z.string().min(1, "Name is required").max(80, "Name too long"),
+  person_name: z.string().trim().min(1, "Name is required").max(80, "Name too long"),
   amount: amountSchema,
-  given_date: z.string().refine((date) => !isNaN(Date.parse(date)), "Invalid date"),
+  given_date: dateString,
   reason: z.string().max(200, "Reason too long").optional().default(""),
   expected_return: optionalDateSchema,
 });
@@ -38,7 +30,7 @@ export type AddMoneyGivenFormData = z.infer<typeof addMoneyGivenSchema>;
 export const addGivenRepaymentSchema = z.object({
   given_id: z.string().uuid("Invalid ID"),
   amount: amountSchema,
-  received_date: z.string().refine((date) => !isNaN(Date.parse(date)), "Invalid date"),
+  received_date: dateString,
   note: z.string().max(200, "Note too long").optional().default(""),
 });
 
@@ -46,15 +38,15 @@ export type AddGivenRepaymentFormData = z.infer<typeof addGivenRepaymentSchema>;
 
 export const addMoneyTakenSchema = z
   .object({
-    person_name: z.string().min(1, "Name is required").max(80, "Name too long"),
+    person_name: z.string().trim().min(1, "Name is required").max(80, "Name too long"),
     amount: amountSchema,
-    taken_date: z.string().refine((date) => !isNaN(Date.parse(date)), "Invalid date"),
+    taken_date: dateString,
     reason: z.string().max(200, "Reason too long").optional().default(""),
     due_date: optionalDateSchema,
     has_interest: z.preprocess((v) => v === "on", z.boolean().default(false)),
-    simple_interest_rate: z.coerce.number().optional(),
+    simple_interest_rate: z.coerce.number().finite().nonnegative().optional(),
     simple_interest_years: wholeNumber("Simple interest years", 100),
-    compound_interest_rate: z.coerce.number().optional(),
+    compound_interest_rate: z.coerce.number().finite().nonnegative().optional(),
     compounding_frequency: wholeNumber("Compounding frequency", 365),
     total_tenure_years: wholeNumber("Total tenure", 100),
   })
@@ -114,7 +106,7 @@ export type AddMoneyTakenFormData = z.infer<typeof addMoneyTakenSchema>;
 export const addTakenRepaymentSchema = z.object({
   taken_id: z.string().uuid("Invalid ID"),
   amount: amountSchema,
-  paid_date: z.string().refine((date) => !isNaN(Date.parse(date)), "Invalid date"),
+  paid_date: dateString,
   note: z.string().max(200, "Note too long").optional().default(""),
 });
 

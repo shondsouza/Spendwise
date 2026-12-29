@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
-import { createClient } from '@/lib/supabase/server';
+import { getActionContext } from '@/lib/supabase/server';
 import { createLoanSchema, updateLoanSchema, addPaymentSchema } from '@/lib/validations/loan.schema';
 import type { UserLoan, LoanPayment, LoanSnapshot, StatementEntry, StatementEntryInput, StatementCategory } from '@/types/loan.types';
 import { computeMoratoriumEndDate, calculateMoratoriumOutstanding, outstandingAtMoratoriumEnd } from '@/lib/loans/education-loan-calculator';
@@ -25,9 +25,8 @@ async function userToday() {
 // ────────────────────────────────────────────────────────────
 
 export async function getLoans(): Promise<{ data: UserLoan[] | null; error: string | null }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: 'Unauthorized' };
 
   const { data, error } = await supabase
     .from('user_loans')
@@ -40,9 +39,8 @@ export async function getLoans(): Promise<{ data: UserLoan[] | null; error: stri
 }
 
 export async function getLoanById(id: string): Promise<{ data: UserLoan | null; error: string | null }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: 'Unauthorized' };
 
   const { data, error } = await supabase
     .from('user_loans')
@@ -60,19 +58,10 @@ export async function getLoanById(id: string): Promise<{ data: UserLoan | null; 
 // ────────────────────────────────────────────────────────────
 
 export async function createLoan(formData: FormData) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: 'Unauthorized' };
 
   const raw: Record<string, unknown> = Object.fromEntries(formData);
-  // Disbursements come in as JSON string
-  if (typeof raw.disbursements === 'string' && raw.disbursements.startsWith('[')) {
-    try {
-      raw.disbursements = JSON.parse(raw.disbursements);
-    } catch {
-      raw.disbursements = [];
-    }
-  }
   const parsed = createLoanSchema.safeParse(raw);
   if (!parsed.success) {
     return { data: null, error: parsed.error.errors[0].message };
@@ -230,20 +219,10 @@ export async function createLoan(formData: FormData) {
 // ────────────────────────────────────────────────────────────
 
 export async function updateLoan(id: string, formData: FormData) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: 'Unauthorized' };
 
   const raw = { ...Object.fromEntries(formData), id };
-  // Handle disbursements JSON
-  const rawObj = raw as Record<string, unknown>;
-  if (typeof rawObj.disbursements === 'string' && rawObj.disbursements.startsWith('[')) {
-    try {
-      rawObj.disbursements = JSON.parse(rawObj.disbursements);
-    } catch {
-      rawObj.disbursements = [];
-    }
-  }
   const parsed = updateLoanSchema.safeParse(raw);
   if (!parsed.success) {
     return { data: null, error: parsed.error.errors[0].message };
@@ -314,9 +293,8 @@ export async function updateLoan(id: string, formData: FormData) {
 // ────────────────────────────────────────────────────────────
 
 export async function deleteLoan(id: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { success: false, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { success: false, error: 'Unauthorized' };
 
   // Remove the expenses synced from this loan's payments (the payments go with the loan)
   const { data: payments, error: payListErr } = await supabase
@@ -354,9 +332,8 @@ export async function deleteLoan(id: string) {
 // ────────────────────────────────────────────────────────────
 
 export async function getLoanPayments(loanId: string): Promise<{ data: LoanPayment[] | null; error: string | null }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: 'Unauthorized' };
 
   const { data, error } = await supabase
     .from('loan_payments')
@@ -370,9 +347,8 @@ export async function getLoanPayments(loanId: string): Promise<{ data: LoanPayme
 }
 
 export async function addLoanPayment(formData: FormData) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: 'Unauthorized' };
 
   const raw = Object.fromEntries(formData);
   const parsed = addPaymentSchema.safeParse(raw);
@@ -469,9 +445,8 @@ export async function addLoanPayment(formData: FormData) {
 }
 
 export async function deleteLoanPayment(paymentId: string, loanId: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { success: false, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { success: false, error: 'Unauthorized' };
 
   // Fetch payment details first
   const { data: payment } = await supabase
@@ -529,9 +504,8 @@ export async function deleteLoanPayment(paymentId: string, loanId: string) {
 // ────────────────────────────────────────────────────────────
 
 export async function getLoanSnapshots(loanId: string): Promise<{ data: LoanSnapshot[] | null; error: string | null }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: 'Unauthorized' };
 
   const { data, error } = await supabase
     .from('loan_snapshots')
@@ -549,9 +523,8 @@ export async function getLoanSnapshots(loanId: string): Promise<{ data: LoanSnap
 // ────────────────────────────────────────────────────────────
 
 export async function getAllLoanPayments(): Promise<{ data: Record<string, LoanPayment[]> | null; error: string | null }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: 'Unauthorized' };
 
   const { data, error } = await supabase
     .from('loan_payments')
@@ -581,9 +554,8 @@ const STATEMENT_CATEGORIES: StatementCategory[] = [
 ];
 
 export async function getAllStatementEntries(): Promise<{ data: Record<string, StatementEntry[]> | null; error: string | null }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: 'Unauthorized' };
 
   const { data, error } = await supabase
     .from('loan_statement_entries')
@@ -609,9 +581,8 @@ export async function importLoanStatement(
   rows: StatementEntryInput[],
   options: { syncOutstanding?: boolean } = {},
 ): Promise<{ data: { count: number } | null; error: string | null }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { data: null, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { data: null, error: 'Unauthorized' };
 
   if (!Array.isArray(rows) || rows.length === 0) return { data: null, error: 'No statement rows to import' };
   if (rows.length > 5000) return { data: null, error: 'Statement is too long (max 5000 rows)' };
@@ -713,9 +684,8 @@ export async function importLoanStatement(
 }
 
 export async function clearLoanStatement(loanId: string): Promise<{ success: boolean; error: string | null }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) return { success: false, error: 'Unauthorized' };
+  const { supabase, user } = await getActionContext();
+  if (!user) return { success: false, error: 'Unauthorized' };
 
   const { error } = await supabase
     .from('loan_statement_entries')

@@ -53,3 +53,13 @@ export const getCurrentUser = cache(async () => {
   } = await supabase.auth.getUser();
   return user;
 });
+
+/** Verify the user on each action and keep queries on the same client. */
+export async function getActionContext() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  return { supabase, user: error || user?.is_anonymous ? null : user };
+}

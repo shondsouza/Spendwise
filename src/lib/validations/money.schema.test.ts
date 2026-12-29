@@ -132,3 +132,9 @@ describe("money schemas: input bounds", () => {
     expect(result.success).toBe(false);
   });
 });
+
+it.each(["-1", "Infinity"])("rejects invalid borrowing rates of %s", (rate) => {
+  const input = { ...taken, ...interest };
+  expect(addMoneyTakenSchema.safeParse({ ...input, simple_interest_rate: rate }).success).toBe(false);
+  expect(addMoneyTakenSchema.safeParse({ ...input, compound_interest_rate: rate }).success).toBe(false);
+});

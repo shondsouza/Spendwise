@@ -7,11 +7,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint src --ext .js,.ts,.tsx --max-warnings 0",
     "format": "prettier --write .",
     "type-check": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check": "npm run lint && npm run type-check && npm test"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.3.4",
